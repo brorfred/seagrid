@@ -347,6 +347,41 @@ Rules:
 - Point `basedatadir` at `tmp_path` through a fixture that sets up an
   isolated Dynaconf environment.
 
+## Releasing
+
+The steps are in `docs/development/index.md` (*Releasing*): `uv version
+--bump ...`, date the changelog, `pytest --level=install`, commit, tag
+`vX.Y.Z`, `uv build`, `uvx twine check`, `uv publish`. Publish only when
+asked; PyPI versions cannot be replaced.
+
+Remotes: `origin` (njord.git) gets the local history as is:
+`git push origin 2_5 master vX.Y.Z`.
+
+`github` (public, github.com/brorfred/seagrid) has a **separate history**
+that starts from a fresh root commit. **Never push local commits, branches
+or tags to `github` directly**; the local history must not be published.
+Replay the new commits on top of `github/master` instead (same trees and
+messages, new parents; merge commits become linear):
+
+```bash
+git fetch github
+gt=$(git rev-parse 'github/master^{tree}')
+base=$(git rev-list HEAD | while read c; do
+  [ "$(git rev-parse "${c}^{tree}")" = "$gt" ] && echo "$c" && break; done)
+parent=$(git rev-parse github/master)
+for c in $(git rev-list --reverse "${base}..HEAD"); do
+  parent=$(git log -1 --format=%B "$c" | git commit-tree "${c}^{tree}" -p "$parent")
+done
+git tag -a gh-tmp -m "seagrid X.Y.Z" "$parent"
+git push github "${parent}:refs/heads/master" "${parent}:refs/heads/2_5" \
+  "refs/tags/gh-tmp:refs/tags/vX.Y.Z"
+git tag -d gh-tmp
+```
+
+If `base` is empty, `github/master` matches no local commit: stop and
+check. Write `${var}`, not `$var`, before a colon: zsh reads `$var:r` as
+a modifier. Pushing `master` builds the docs and deploys GitHub Pages.
+
 ## Documentation
 
 Sphinx with `myst_parser`, `autodoc`, `autosummary`, `napoleon`,
