@@ -153,7 +153,9 @@ suppress_warnings = ["myst.header", "autosummary.import_cycle"]
 html_theme = "pydata_sphinx_theme"
 html_title = f"seagrid {version}"
 html_static_path = ["_static"]
+html_baseurl = "https://brorfred.github.io/seagrid/"
 html_theme_options = {
+    "github_url": "https://github.com/brorfred/seagrid",
     "header_links_before_dropdown": 6,
     "navbar_align": "left",
     "show_toc_level": 2,

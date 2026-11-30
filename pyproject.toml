@@ -38,6 +38,12 @@ dependencies = [
     "dask>=2024.1",
 ]
 
+[project.urls]
+Homepage = "https://github.com/brorfred/seagrid"
+Documentation = "https://brorfred.github.io/seagrid/"
+Repository = "https://github.com/brorfred/seagrid"
+Changelog = "https://brorfred.github.io/seagrid/changelog.html"
+
 [project.scripts]
 seagrid = "seagrid.cli:main"
 

@@ -50,6 +50,9 @@
 
 ### Phase 8: docs and the full-level run
 
+- Published at <https://brorfred.github.io/seagrid/> (GitHub Pages, from
+  `.github/workflows/docs.yml` on pushes to `master`); project URLs in
+  `pyproject.toml`.
 - `gebco`: the file on CEDA is `GEBCO_2024_CF.nc` (lat, lon, `elevation`
   int16 m); `GEBCO_2024.nc` does not exist there.
 - The source reference lists the logins of the Earthdata sources (`avhrr`,

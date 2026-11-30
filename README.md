@@ -27,8 +27,8 @@ for Copernicus Marine, NASA Earthdata and Mercator Ocean go in
 `~/.config/seagrid/.secrets.toml` or the providers' own login files
 (`copernicusmarine login`, `~/.netrc`).  If `copernicusmarine`,
 `earthaccess` or `pyhdf` will not install, seagrid can be installed without
-them (`docs/getting_started/installation.md`).  See the documentation in
-`docs/`.
+them (`docs/getting_started/installation.md`).  Documentation:
+<https://brorfred.github.io/seagrid/>.
 
 ## Development
 
