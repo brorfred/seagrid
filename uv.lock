@@ -3051,7 +3051,7 @@ wheels = [
 
 [[package]]
 name = "seagrid"
-version = "2.5.0.dev0"
+version = "2.5.0"
 source = { editable = "." }
 dependencies = [
     { name = "bs4" },

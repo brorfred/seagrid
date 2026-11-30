@@ -1,6 +1,6 @@
 [project]
 name = "seagrid"
-version = "2.5.0.dev0"
+version = "2.5.0"
 description = "Download, cache, open, regrid and match gridded ocean data from satellites, models and climatologies."
 readme = "README.md"
 authors = [
@@ -81,6 +81,18 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/seagrid"]
+
+[tool.hatch.build.targets.sdist]
+# Only what is needed to build, test and document; the repository root also
+# holds user data and scratch scripts.
+include = [
+    "src/seagrid",
+    "tests",
+    "docs",
+    "README.md",
+    "pyproject.toml",
+]
+exclude = ["docs/_build", "docs/dev", "**/__pycache__"]
 
 # --- pytest -----------------------------------------------------------------
 # Three test levels, chosen with --level (see tests/conftest.py):

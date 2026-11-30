@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.5.0 (unreleased)
+## 2.5.0 (2026-11-30)
 
 ### Longhurst provinces on every grid, in two versions
 
