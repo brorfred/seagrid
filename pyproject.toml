@@ -1,8 +1,10 @@
 [project]
 name = "seagrid"
-version = "2.5.0"
+version = "2.5.1"
 description = "Download, cache, open, regrid and match gridded ocean data from satellites, models and climatologies."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     {name = "Bror Jonsson", email = "brorfred@gmail.com"}
 ]
@@ -90,6 +92,7 @@ include = [
     "tests",
     "docs",
     "README.md",
+    "LICENSE",
     "pyproject.toml",
 ]
 exclude = ["docs/_build", "docs/dev", "**/__pycache__"]

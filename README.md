@@ -42,3 +42,7 @@ uv run --group docs sphinx-build -b html docs docs/_build/html
 
 See `CLAUDE.md` for the coding conventions and `docs/dev/refactor_2_5.md` for
 the ongoing 2.5 refactoring.
+
+## License
+
+MIT; see `LICENSE`.

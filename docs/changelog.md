@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.1 (2026-11-30)
+
+- seagrid is released under the MIT license (`LICENSE`, and
+  `License-Expression: MIT` in the package metadata).
+
 ## 2.5.0 (2026-11-30)
 
 ### Longhurst provinces on every grid, in two versions
