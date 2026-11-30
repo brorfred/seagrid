@@ -1,0 +1,42 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 5 * * 1"   # Mondays 05:00 UTC: full level, all remote sources
+  workflow_dispatch:
+    inputs:
+      level:
+        description: "Test level"
+        default: "install"
+        type: choice
+        options: [quick, install, full]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    env:
+      # quick on push, install on pull requests, full on the weekly schedule
+      LEVEL: >-
+        ${{ github.event_name == 'schedule' && 'full'
+        || github.event_name == 'pull_request' && 'install'
+        || github.event_name == 'workflow_dispatch' && inputs.level
+        || 'quick' }}
+      # Credentials for the full level, from the repository secrets.
+      COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_USERNAME }}
+      COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_PASSWORD }}
+      EARTHDATA_USERNAME: ${{ secrets.EARTHDATA_USERNAME }}
+      EARTHDATA_PASSWORD: ${{ secrets.EARTHDATA_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: uv sync --group docs
+      - run: uv run ruff check src/seagrid/config.py src/seagrid/cli.py tests
+      - run: uv run pytest --level=$LEVEL

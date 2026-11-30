@@ -1,0 +1,632 @@
+"""Intermediate source classes for each kind of data provider.
+
+==========================  ===================================================
+Class                       Used for
+==========================  ===================================================
+:class:`OBPGSource`         NASA OB.DAAC L3 mapped ocean colour (MODIS, VIIRS,
+                            SeaWiFS, OLCI), downloaded with Earthdata login
+:class:`CopernicusSource`   Copernicus Marine original files (OSTIA, SMOC, ...)
+:class:`OpendapSource`      THREDDS/Hyrax OPeNDAP datasets cached locally
+:class:`HTTPSource`         Plain HTTP(S) servers with URL templates
+:class:`EarthdataSource`    NASA Earthdata archives (PO.DAAC) with URL templates
+:class:`LocalSource`        Files on a local or mounted disk (no download)
+==========================  ===================================================
+"""
+
+from __future__ import annotations
+
+import pathlib
+from collections.abc import Mapping
+from typing import Any, ClassVar
+
+import pandas as pd
+
+from seagrid import download, grids, timetypes
+from seagrid.download import http, obpg, opendap
+from seagrid.download.errors import DownloadError
+from seagrid.sources.base import DataSource
+from seagrid.typing import DatetimeLike
+
+__all__ = [
+    "CopernicusSource",
+    "EarthdataSource",
+    "HTTPSource",
+    "OBPGSource",
+    "LocalSource",
+    "OpendapSource",
+    "date_fields",
+    "template_fields",
+]
+
+
+def template_fields(
+    dtm: pd.Timestamp, *, data_var: str | None = None, timetype: str | None = None
+) -> dict[str, Any]:
+    """Return the fields of URL, directory and file-name templates.
+
+    Parameters
+    ----------
+    dtm : pandas.Timestamp
+    data_var, timetype : str, optional
+
+    Returns
+    -------
+    dict
+        The :func:`date_fields` plus ``data_var`` and ``timetype`` (empty
+        strings when not given).
+
+    Examples
+    --------
+    >>> f = template_fields(pd.Timestamp("2020-02-01"), timetype="monthly")
+    >>> "{timetype}/{year}{month:02}".format(**f)
+    'monthly/202002'
+    """
+    return {**date_fields(dtm), "data_var": data_var or "", "timetype": timetype or ""}
+
+
+def date_fields(dtm: pd.Timestamp) -> dict[str, Any]:
+    """Return the fields available to URL and file-name templates.
+
+    Parameters
+    ----------
+    dtm : pandas.Timestamp
+        The time step.
+
+    Returns
+    -------
+    dict
+        ``dtm`` (the timestamp, usable as ``{dtm:%Y%m%d}``), ``year``,
+        ``month``, ``day``, ``hour``, ``day_of_year`` (ints) and ``yyyymmdd``.
+
+    Examples
+    --------
+    >>> "{year}/{day_of_year:03}".format(**date_fields(pd.Timestamp("2020-02-01")))
+    '2020/032'
+    """
+    return {
+        "dtm": dtm,
+        "year": dtm.year,
+        "month": dtm.month,
+        "day": dtm.day,
+        "hour": dtm.hour,
+        "day_of_year": dtm.day_of_year,
+        "yyyymmdd": f"{dtm:%Y%m%d}",
+    }
+
+
+class OBPGSource(DataSource, register=False):
+    """NASA OB.DAAC Level-3 mapped products, one variable per file.
+
+    Files are named by :func:`seagrid.download.obpg.filename` and downloaded
+    from the OB.DAAC ``getfile`` service with an Earthdata login.  Each
+    resolution is kept in its own sub-directory of ``datadir``.
+
+    Settings: ``sensor``, ``resolutions``, ``timetypes``, ``data_vars``,
+    ``clim_years`` (for climatologies), ``nrt``.
+    """
+
+    family = "ocean_colour"
+    one_var_per_file = True
+    default_data_var = "chlor_a"
+    default_resolution = "4km"
+    sensor: ClassVar[str] = "MODIS"
+
+    @property
+    def _sensor(self) -> str:
+        return str(self.settings.get("sensor", self.sensor))
+
+    def datadir(
+        self, timetype: str | None = None, resolution: str | None = None
+    ) -> pathlib.Path:
+        """Return ``datadir/<resolution>`` (the 2.x layout), not created."""
+        base = super().datadir()
+        return base / resolution if resolution else base
+
+    def _filename(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+    ) -> str:
+        clim = self.settings.get("clim_years")
+        return obpg.filename(
+            dtm,
+            data_var or self.default_data_var or "chlor_a",
+            timetype,
+            sensor=self._sensor,
+            resolution=resolution or "4km",
+            clim_years=tuple(clim) if clim else None,
+            nrt=bool(self.settings.get("nrt", False)),
+        )
+
+    def _remote_url(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+    ) -> str:
+        return obpg.url(self._filename(dtm, data_var, timetype, resolution))
+
+    def _fetch(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+        dest: pathlib.Path,
+    ) -> pathlib.Path:
+        return download.earthdata.fetch(
+            self._remote_url(dtm, data_var, timetype, resolution),
+            dest,
+            timeout=float(self.settings.get("timeout", 60)),
+            progress=bool(self.settings.get("progress", False)),
+        )
+
+    def _remote_exists(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+    ) -> bool:
+        name = self._filename(dtm, data_var, timetype, resolution)
+        try:
+            short_name = obpg.cmr_short_name(data_var or "chlor_a", self._sensor)
+        except ValueError:
+            return http.remote_exists(
+                obpg.url(name), session=download.earthdata.session()
+            )
+        start, end = timetypes.period(dtm, timetype)
+        return download.earthdata.exists(short_name, name, start, end)
+
+    def _grid(self, resolution: str | None) -> grids.Grid:
+        return grids.nasa_l3(resolution or "4km")
+
+
+class CopernicusSource(DataSource, register=False):
+    """Copernicus Marine products, as original files or as subsets.
+
+    Settings:
+
+    ``dataset_id``, ``dataset_version`` (optional)
+        The dataset.
+    ``filestamp``
+        Local file-name template with ``{dtm}``.
+    ``filestamp_format``
+        :meth:`~pandas.Timestamp.strftime` format for ``{dtm}``, default
+        ``%Y%m%d``.
+    ``file_filter``
+        strftime format of the server-side file filter, default
+        ``filestamp_format``.  It may contain wildcards, e.g.
+        ``"SMOC_%Y%m%d_R*"`` for files whose names include a run date; the
+        matching server file is then stored under the ``filestamp`` name.
+    ``method``
+        ``"files"`` (the default: download original files) or ``"subset"``
+        (write one Zarr store per time step with
+        :func:`seagrid.download.copernicus.subset`, using ``data_vars`` and
+        ``depth_bounds``).
+    ``username``, ``password``
+        Optional, in ``.secrets.toml``; default the ``copernicusmarine
+        login`` credentials.
+
+    Any of ``dataset_id``, ``dataset_version``, ``filestamp_format`` and
+    ``file_filter`` may be a table keyed by time type, for products with a
+    separate dataset per time type::
+
+        dataset_id = { daily = "..._P1D-m", monthly = "..._P1M-m" }
+    """
+
+    def _per_timetype(self, key: str, timetype: str, default: Any = None) -> Any:
+        """Return a setting that may be a table keyed by time type."""
+        value = self.settings.get(key, default)
+        if isinstance(value, Mapping):
+            return value.get(timetype, default)
+        return value
+
+    def _dataset(self, timetype: str) -> tuple[str, str | None]:
+        dataset_id = self._per_timetype("dataset_id", timetype)
+        if not dataset_id:
+            raise ValueError(f"{self.name} has no dataset_id for {timetype!r} data")
+        version = self._per_timetype("dataset_version", timetype)
+        return str(dataset_id), str(version) if version else None
+
+    def _stamp_format(self, timetype: str = "daily") -> str:
+        return str(self._per_timetype("filestamp_format", timetype, "%Y%m%d"))
+
+    def _filter_format(self, timetype: str) -> str:
+        default = self._stamp_format(timetype)
+        return str(self._per_timetype("file_filter", timetype, default))
+
+    def _filter(self, dtm: pd.Timestamp, timetype: str = "daily") -> str:
+        return f"*{dtm.strftime(self._filter_format(timetype))}*"
+
+    def _credentials(self) -> tuple[str | None, str | None]:
+        return download.copernicus.credentials(self.settings)
+
+    def _filename(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+    ) -> str:
+        return str(self.settings["filestamp"]).format(
+            dtm=dtm.strftime(self._stamp_format(timetype))
+        )
+
+    def _remote_url(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+    ) -> str:
+        dataset_id, _ = self._dataset(timetype)
+        if self.settings.get("method", "files") == "subset":
+            return f"copernicusmarine://{dataset_id}?time={dtm.isoformat()}"
+        return f"copernicusmarine://{dataset_id}/{self._filter(dtm, timetype)}"
+
+    def _fetch(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+        dest: pathlib.Path,
+    ) -> pathlib.Path:
+        dataset_id, version = self._dataset(timetype)
+        user, pwd = self._credentials()
+        progress = bool(self.settings.get("progress", False))
+        if self.settings.get("method", "files") == "subset":
+            depth = self.settings.get("depth_bounds")
+            return download.copernicus.subset(
+                dataset_id,
+                dest,
+                variables=list(self.data_vars) or None,
+                start=dtm,
+                depth_bounds=tuple(depth) if depth else None,
+                dataset_version=version,
+                coordinates_selection_method=str(
+                    self.settings.get("coordinates_selection_method", "inside")
+                ),
+                username=user,
+                password=pwd,
+                force=True,
+                progress=progress,
+            )
+        files = download.copernicus.get_files(
+            dataset_id,
+            dest.parent,
+            filter=self._filter(dtm, timetype),
+            dataset_version=version,
+            username=user,
+            password=pwd,
+            progress=progress,
+        )
+        if not dest.exists():
+            wildcard = "*" in self._filter_format(timetype)
+            if files and wildcard:
+                # The server name differs from the local one (e.g. a run
+                # date); keep the newest run and store it under dest.
+                newest, *older = sorted(files, key=lambda p: p.name, reverse=True)
+                newest.rename(dest)
+                for path in older:
+                    path.unlink(missing_ok=True)
+            else:
+                got = ", ".join(p.name for p in files)
+                raise DownloadError(
+                    f"{self.name}: expected {dest.name} but the server sent {got}; "
+                    "check filestamp and file_filter in the settings"
+                )
+        return dest
+
+    def _remote_exists(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+    ) -> bool:
+        dataset_id, version = self._dataset(timetype)
+        user, pwd = self._credentials()
+        return download.copernicus.exists(
+            dataset_id,
+            filter=self._filter(dtm, timetype),
+            dataset_version=version,
+            username=user,
+            password=pwd,
+        )
+
+
+class OpendapSource(DataSource, register=False):
+    """Datasets read over OPeNDAP and cached locally as netCDF or Zarr.
+
+    Subclasses implement :meth:`_remote_url`.  Settings: ``opendap_engine``
+    (``"netcdf4"``, the default, or ``"pydap"``).
+    """
+
+    def _fetch(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+        dest: pathlib.Path,
+    ) -> pathlib.Path:
+        result = opendap.retrieve(
+            self._remote_url(dtm, data_var, timetype, resolution),
+            dest,
+            variables=[data_var] if data_var else None,
+            engine=str(self.settings.get("opendap_engine", "netcdf4")),
+            force=True,
+        )
+        assert isinstance(result, pathlib.Path)
+        return result
+
+    def _remote_exists(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+    ) -> bool:
+        return http.remote_exists(
+            self._remote_url(dtm, data_var, timetype, resolution) + ".dds"
+        )
+
+
+class HTTPSource(DataSource, register=False):
+    """Files on a plain HTTP(S) server, located by URL templates.
+
+    Settings: ``host``, ``remotedir`` and ``filename``, formatted with
+    :func:`template_fields` (e.g. ``"/sst/{year}/{day_of_year:03}"``).
+
+    If ``archive`` is set, the server has a ZIP archive of that name (also
+    a template) in ``remotedir``; it is downloaded, extracted into the data
+    directory and removed, and ``filename`` names the extracted member to
+    open (e.g. one month of a climatology).
+    """
+
+    def _fields(
+        self, dtm: pd.Timestamp, data_var: str | None, timetype: str
+    ) -> dict[str, Any]:
+        return template_fields(dtm, data_var=data_var, timetype=timetype)
+
+    def _filename(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+    ) -> str:
+        return str(self.settings["filename"]).format(
+            **self._fields(dtm, data_var, timetype)
+        )
+
+    def _remote_name(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+    ) -> str:
+        archive = self.settings.get("archive")
+        if archive:
+            return str(archive).format(**self._fields(dtm, data_var, timetype))
+        return self._filename(dtm, data_var, timetype, resolution)
+
+    def _remote_url(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+    ) -> str:
+        fields = self._fields(dtm, data_var, timetype)
+        host = str(self.settings["host"]).rstrip("/")
+        remotedir = str(self.settings.get("remotedir", "")).format(**fields).strip("/")
+        name = self._remote_name(dtm, data_var, timetype, resolution)
+        return "/".join(p for p in (host, remotedir, name) if p)
+
+    def _fetch(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+        dest: pathlib.Path,
+    ) -> pathlib.Path:
+        if not self.settings.get("archive"):
+            return super()._fetch(dtm, data_var, timetype, resolution, dest)
+        url = self._remote_url(dtm, data_var, timetype, resolution)
+        zip_path = dest.parent / self._remote_name(dtm, data_var, timetype, resolution)
+        http.fetch(
+            url,
+            zip_path,
+            timeout=float(self.settings.get("timeout", 60)),
+            progress=bool(self.settings.get("progress", False)),
+            force=True,
+        )
+        extracted = http.extract_zip(zip_path, dest.parent)
+        if not dest.exists():
+            # Archives often keep their files in a sub-directory.
+            match = [p for p in extracted if p.name == dest.name]
+            if not match:
+                names = ", ".join(sorted(p.name for p in extracted)[:5])
+                raise DownloadError(
+                    f"{self.name}: {zip_path.name} has no {dest.name} "
+                    f"(it has {names}, ...); check filename in the settings"
+                )
+            for path in extracted:
+                target = dest.parent / path.name
+                if path != target:
+                    path.replace(target)
+        return dest
+
+
+class LocalSource(DataSource, register=False):
+    """Files on a local or mounted disk, located by templates; no download.
+
+    Settings: ``datadir`` and ``filename``, formatted with
+    :func:`template_fields` (``{year}``, ``{month:02}``, ``{timetype}``,
+    ``{data_var}``, ...).  ``filename`` may contain ``*`` and ``?``
+    wildcards; exactly one file must match.  :meth:`check_remote` reports
+    whether the file exists, and a missing file raises
+    :class:`FileNotFoundError` naming the path.
+    """
+
+    def _fields(
+        self, dtm: pd.Timestamp, data_var: str | None, timetype: str
+    ) -> dict[str, Any]:
+        return template_fields(dtm, data_var=data_var, timetype=timetype)
+
+    def _dir(
+        self, dtm: pd.Timestamp, data_var: str | None, timetype: str
+    ) -> pathlib.Path:
+        return pathlib.Path(
+            str(self.settings["datadir"]).format(
+                **self._fields(dtm, data_var, timetype)
+            )
+        ).expanduser()
+
+    def _pattern(self, dtm: pd.Timestamp, data_var: str | None, timetype: str) -> str:
+        return str(self.settings["filename"]).format(
+            **self._fields(dtm, data_var, timetype)
+        )
+
+    def _filename(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+    ) -> str:
+        pattern = self._pattern(dtm, data_var, timetype)
+        if not any(c in pattern for c in "*?["):
+            return pattern
+        found = sorted(self._dir(dtm, data_var, timetype).glob(pattern))
+        if len(found) == 1:
+            return found[0].name
+        return pattern
+
+    def local_path(
+        self,
+        dtm: DatetimeLike | None = None,
+        data_var: str | None = None,
+        *,
+        timetype: str | None = None,
+        resolution: str | None = None,
+    ) -> pathlib.Path:
+        """Return the path of the file of one time step (templated ``datadir``)."""
+        dv, tt, res = self._args(data_var, timetype, resolution)
+        ts = self._dtm(dtm, tt)
+        if not self._is_native(tt):
+            return self._derived_path(ts, dv, tt, res)
+        return self._dir(ts, dv, tt) / self._filename(ts, dv, tt, res)
+
+    def datadir(
+        self, timetype: str | None = None, resolution: str | None = None
+    ) -> pathlib.Path:
+        """Return the fixed part of ``datadir`` (before the first template field)."""
+        template = str(self.settings["datadir"]).split("{")[0]
+        return pathlib.Path(template).expanduser()
+
+    def geodir(self) -> pathlib.Path:
+        """Return ``<basedatadir>/geo/<source>``: the data disk may be read-only."""
+        if self.settings.get("geodir"):
+            return pathlib.Path(str(self.settings["geodir"])).expanduser()
+        base = pathlib.Path(str(self.settings["basedatadir"])).expanduser()
+        sub = f"{self.name}_{self.variant}" if self.variant else self.name
+        return base / "geo" / sub
+
+    def _remote_url(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+    ) -> str:
+        path = self._dir(dtm, data_var, timetype) / self._filename(
+            dtm, data_var, timetype, resolution
+        )
+        return path.as_uri()
+
+    def download(
+        self,
+        dtm: DatetimeLike | None = None,
+        data_var: str | None = None,
+        *,
+        timetype: str | None = None,
+        resolution: str | None = None,
+        force: bool = False,
+    ) -> pathlib.Path:
+        """Return the local file; local sources have nothing to download.
+
+        Raises
+        ------
+        FileNotFoundError
+            If the file is not there.
+        """
+        dv, tt, res = self._args(data_var, timetype, resolution)
+        if not self._is_native(tt):
+            return super().download(dtm, dv, timetype=tt, resolution=res, force=force)
+        path = self.local_path(dtm, dv, timetype=tt, resolution=res)
+        if not path.is_file() and not path.is_dir():
+            raise FileNotFoundError(
+                f"{self.name} reads local files only and {path} does not exist; "
+                f"set datadir in the [{self.name}] settings"
+            )
+        return path
+
+    def _remote_exists(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+    ) -> bool:
+        path = self._dir(dtm, data_var, timetype) / self._filename(
+            dtm, data_var, timetype, resolution
+        )
+        return path.exists()
+
+
+class EarthdataSource(HTTPSource, register=False):
+    """Files in a NASA Earthdata archive (PO.DAAC, ...), located by templates.
+
+    As :class:`HTTPSource`, but downloads with an Earthdata login
+    (``~/.netrc`` or ``EARTHDATA_USERNAME``/``EARTHDATA_PASSWORD``) and checks
+    availability in CMR.  Extra setting: ``short_name``, the CMR collection
+    (e.g. ``"MUR25-JPL-L4-GLOB-v04.2"``).
+    """
+
+    def _fetch(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+        dest: pathlib.Path,
+    ) -> pathlib.Path:
+        return download.earthdata.fetch(
+            self._remote_url(dtm, data_var, timetype, resolution),
+            dest,
+            timeout=float(self.settings.get("timeout", 60)),
+            progress=bool(self.settings.get("progress", False)),
+            force=True,
+        )
+
+    def _remote_exists(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+    ) -> bool:
+        name = self._filename(dtm, data_var, timetype, resolution)
+        start, end = timetypes.period(dtm, timetype)
+        return download.earthdata.exists(
+            str(self.settings["short_name"]), name, start, end
+        )
