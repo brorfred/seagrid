@@ -1,48 +1,245 @@
 # seagrid
 
-seagrid gives one interface for downloading, caching, opening, regridding
-and matching gridded ocean data: satellite ocean colour (MODIS, VIIRS,
-SeaWiFS, OLCI, OC-CCI), sea surface temperature (OSTIA, ACSPO, AVHRR OI,
-MUR), ocean models (SMOC, CMEMS BGC, MIMOC, and GLORYS12, ECCO2 and the
-Scripps Gulf of Guinea run on their own grids for tracmass), primary
-production (CAFE), bathymetry (GEBCO) and biogeographic regions
-(Longhurst).
+> One interface for downloading, caching, opening, regridding and matching
+> gridded ocean data.
+
+seagrid gives every ocean data product the same Python functions. Whether a
+product comes from NASA, Copernicus Marine, an OPeNDAP server or a local
+disk, you open it with `open_dataset`, get its grid with `grid()`, put it on
+another grid with `regrid`, and look up values at ship or float positions
+with `match`. seagrid downloads the files the first time you ask for them
+and keeps them in a local cache. Every dataset comes back as an
+[xarray](https://xarray.dev) object with the same conventions: `lat`/`lon`
+coordinates, latitude ascending, longitude in -180 to 180, and SST in °C.
+
+Supported products:
+
+- **Ocean colour:** MODIS, VIIRS, SeaWiFS, OLCI, OC-CCI
+- **Sea surface temperature:** OSTIA, ACSPO, AVHRR OI, MUR
+- **Ocean models:** SMOC, CMEMS BGC, MIMOC, and GLORYS12, ECCO2 and the
+  Scripps Gulf of Guinea run on their own grids (used by tracmass)
+- **Primary production:** CAFE
+- **Static fields:** bathymetry (GEBCO) and Longhurst biogeographical
+  provinces
+
+## Installing / Getting started
+
+seagrid needs Python 3.11 or newer.
+
+```bash
+pip install seagrid                 # or, in a uv project: uv add seagrid
+seagrid init ~/.config/seagrid      # write a commented settings file
+```
 
 ```python
 from seagrid import ostia
 
-ds = ostia.open_dataset("2010-06-01")   # downloads the file on first use
+sst = ostia.open_dataset("2010-06-01")
 ```
 
-## Installation
+`pip install` installs seagrid and the `seagrid` command.
+`seagrid init` writes `~/.config/seagrid/seagrid.toml`, a commented copy of
+every default setting. The Python line downloads the OSTIA SST field for
+1 June 2010 into the cache and returns it as an `xarray.Dataset`. Later
+calls open the cached file. OSTIA needs a free Copernicus Marine account
+(see *Initial configuration*).
 
-```bash
-uv add seagrid        # or: pip install seagrid
-seagrid init ~/.config/seagrid
+### Initial configuration
+
+1. **Choose where data are cached.** Set `basedatadir` in
+   `~/.config/seagrid/seagrid.toml`. The default is `~/.seagrid`.
+2. **Set up accounts for the providers you use.** Three providers need a
+   free account; all other sources, OC-CCI included, need none:
+
+   | Provider | Sources |
+   |---|---|
+   | Copernicus Marine | OSTIA, SMOC, CMEMS BGC, GlobColour |
+   | NASA Earthdata | MODIS, VIIRS, SeaWiFS, OLCI, AVHRR OI, MUR |
+   | Mercator Ocean | GLORYS12 |
+
+   The [credentials guide](https://brorfred.github.io/seagrid/getting_started/credentials.html)
+   shows how to set up each one. `seagrid init` warns about the ones that
+   are missing.
+
+3. **Check the result:**
+
+   ```bash
+   seagrid config files   # which settings files seagrid reads
+   seagrid credentials    # which provider accounts seagrid can find
+   seagrid sources        # every source, its variants and time ranges
+   ```
+
+If `copernicusmarine`, `earthaccess` or `pyhdf` will not install, you can
+leave them out; see the
+[installation guide](https://brorfred.github.io/seagrid/getting_started/installation.html).
+
+## Features
+
+- **The same functions for every source.** `open_dataset`, `open_mfdataset`,
+  `download_range`, `time_range`, `grid` and the rest work the same way
+  everywhere, on a module per source:
+
+  ```python
+  from seagrid import modis, ostia
+
+  chl = modis.open_dataset("2023-06-01", "chlor_a", timetype="monthly")
+  july = ostia.open_mfdataset("2010-07-01", "2010-07-31")
+  ostia.time_range()                   # first and last available date
+  nrt = ostia.source(variant="nrt")    # near-real-time product
+  ```
+
+- **Regridding** of one time step onto any other grid, with
+  [pyresample](https://pyresample.readthedocs.io):
+  `modis.regrid(ostia.grid(), "2023-06-01", "chlor_a")`.
+- **Matching** point observations to any source in space and time:
+  `ostia.match(lon, lat, time, "sst", days_behind=1)`.
+- **Monthly climatologies** of any source on any grid, cached:
+  `modis.climatology("chlor_a", grid=ostia.grid())`.
+- **Geographic fields** on every source's grid, cached in memory and on
+  disk: `lats()`, `lons()`, `area()`, `landmask()`, `distance_from_land()`,
+  and the Longhurst provinces, biomes and basins (`longhurst_provinces()`).
+- **A command-line tool** for downloads and checks:
+
+  ```bash
+  seagrid download ostia 2010-06-01 2010-06-30
+  seagrid downloaded ostia               # which dates are cached
+  seagrid check modis_a 2023-06-01       # is the date on the server?
+  ```
+
+## Configuration
+
+seagrid reads its settings from TOML files with
+[Dynaconf](https://www.dynaconf.com). A later file overrides an earlier one:
+
+1. `/etc/seagrid/seagrid.toml`, for every user on the machine
+2. `~/.config/seagrid/seagrid.toml`, your own defaults
+3. `./seagrid.toml`, this project's settings
+4. `./sg_*.toml`, per-run files, sorted by name
+5. the file named by `$SEAGRID_SETTINGS_FILE_FOR_DYNACONF`
+
+Each of the first three locations can also hold a `.secrets.toml` for
+credentials. Any key can be set from an environment variable with the
+`SEAGRID_` prefix, for example `SEAGRID_BASEDATADIR=/data/seagrid`. The
+most common keys are below. All of them are listed in the
+[settings reference](https://brorfred.github.io/seagrid/configuration/settings.html).
+
+#### basedatadir
+
+Type: `String`
+Default: `"~/.seagrid"`
+
+Root directory of the cache. Each source keeps its files in a directory
+below it.
+
+```toml
+[default]
+basedatadir = "/data/seagrid"
 ```
 
-`seagrid init` writes a commented settings file.  Set `basedatadir` in that
-file to the directory where downloaded data should be cached.  Credentials
-for Copernicus Marine, NASA Earthdata and Mercator Ocean go in
-`~/.config/seagrid/.secrets.toml` or the providers' own login files
-(`copernicusmarine login`, `~/.netrc`).  If `copernicusmarine`,
-`earthaccess` or `pyhdf` will not install, seagrid can be installed without
-them (`docs/getting_started/installation.md`).  Documentation:
-<https://brorfred.github.io/seagrid/>.
+#### datadir
 
-## Development
+Type: `String`
+Default: a directory below `basedatadir`, per source
+
+Where one source keeps its files. Set it in that source's section.
+
+```toml
+[ostia]
+datadir = "/scratch/ostia"
+```
+
+#### progress
+
+Type: `Boolean`
+Default: `false`
+
+Show progress bars for downloads.
+
+#### timeout
+
+Type: `Integer`
+Default: `60`
+
+Seconds to wait for a server to respond.
+
+#### username / password
+
+Type: `String`
+Default: not set
+
+Credentials for a Copernicus Marine source, in its section of
+`.secrets.toml`, never in `seagrid.toml`:
+
+```toml
+# ~/.config/seagrid/.secrets.toml
+[ostia]
+username = "my-copernicus-user"
+password = "..."
+```
+
+## Developing
 
 ```bash
+git clone https://github.com/brorfred/seagrid.git
+cd seagrid/
 uv sync
-uv run pytest                  # quick tests
-uv run pytest --level=install  # + configuration, packaging, docs
-uv run pytest --level=full     # + every remote data source (network, slow)
+uv run pytest
+```
+
+`uv sync` creates `.venv` with seagrid in editable mode and the development
+tools (pytest, ruff, mypy). `uv run pytest` runs the quick tests, which use
+synthetic data and need no network. The longer test levels are:
+
+```bash
+uv run pytest --level=install  # + settings, packaging, a clean install, docs
+uv run pytest --level=full     # + every remote source (network, slow)
+```
+
+### Building
+
+```bash
+uv build
 uv run --group docs sphinx-build -b html docs docs/_build/html
 ```
 
-See `CLAUDE.md` for the coding conventions and `docs/dev/refactor_2_5.md` for
-the ongoing 2.5 refactoring.
+`uv build` writes the wheel and source archive to `dist/`. The second
+command builds the documentation into `docs/_build/html`.
 
-## License
+### Deploying / Publishing
 
-MIT; see `LICENSE`.
+Releases are published to [PyPI](https://pypi.org/project/seagrid/) with
+`uv version --bump ...`, `uv build` and `uv publish`. The steps are in the
+[development guide](https://brorfred.github.io/seagrid/development/index.html).
+The documentation is built and published to GitHub Pages by GitHub Actions
+on every push to `master`.
+
+## Contributing
+
+If you'd like to contribute, please fork the repository and use a feature
+branch. Pull requests are warmly welcome, and so are reports of sources that
+have moved or stopped working.
+
+Code follows the NumPy and xarray conventions: NumPy-style docstrings, type
+hints, and `ruff` formatting (`uv run ruff format src tests`). Every new
+function needs a quick test. To add a data source, follow *Adding a source*
+in [`CLAUDE.md`](https://github.com/brorfred/seagrid/blob/master/CLAUDE.md). The
+[development guide](https://brorfred.github.io/seagrid/development/index.html)
+describes the test levels.
+
+## Links
+
+- Documentation: https://brorfred.github.io/seagrid/
+- Repository: https://github.com/brorfred/seagrid
+- Issue tracker: https://github.com/brorfred/seagrid/issues
+- PyPI: https://pypi.org/project/seagrid/
+- Changelog: https://brorfred.github.io/seagrid/changelog.html
+- Related projects:
+  - pyresample: https://github.com/pytroll/pyresample
+  - xarray: https://github.com/pydata/xarray
+  - Copernicus Marine Toolbox: https://github.com/mercator-ocean/copernicus-marine-toolbox
+  - earthaccess: https://github.com/nsidc/earthaccess
+
+## Licensing
+
+The code in this project is licensed under the MIT license; see
+[`LICENSE`](https://github.com/brorfred/seagrid/blob/master/LICENSE).

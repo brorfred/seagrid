@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.5.2 (2026-12-01)
+
+- New credentials guide (`docs/getting_started/credentials.md`), with a
+  section per provider (Copernicus Marine, NASA Earthdata, Mercator Ocean)
+  and the sources that need no account (OC-CCI and all others).
+- New `seagrid credentials` command and `seagrid.download.credentials`
+  (`status()`, `report()`): which provider accounts are set up, without
+  contacting any server.  `seagrid init` prints the same check and warns
+  when an account is missing.
+- README rewritten after the readme-best-practices template.
+
 ## 2.5.1 (2026-11-30)
 
 - seagrid is released under the MIT license (`LICENSE`, and

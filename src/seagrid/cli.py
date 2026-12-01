@@ -3,6 +3,7 @@
 Installed as the ``seagrid`` command::
 
     seagrid init [PATH] [--overwrite]   write the commented settings template
+    seagrid credentials                 which provider accounts are set up
     seagrid sources                     list the data sources
     seagrid describe SOURCE             what a source offers
     seagrid download SOURCE START [END] download a date range
@@ -43,6 +44,28 @@ def init_cmd(path: str, overwrite: bool) -> None:
     except FileExistsError as err:
         raise click.ClickException(str(err)) from err
     click.echo(f"Wrote {written}")
+    _credentials_notice()
+
+
+def _credentials_notice() -> None:
+    """Print which provider credentials are set up, as a warning if any are missing."""
+    from seagrid.download import credentials
+
+    found = credentials.status()
+    click.echo("")
+    if not all(found.values()):
+        click.secho(
+            "Warning: some data sources need an account that is not set up yet.",
+            fg="yellow",
+            err=True,
+        )
+    click.echo(credentials.report(found))
+
+
+@main.command("credentials")
+def credentials_cmd() -> None:
+    """Show which data-provider accounts are set up (no network access)."""
+    _credentials_notice()
 
 
 @main.command("sources")

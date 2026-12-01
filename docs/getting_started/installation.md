@@ -52,7 +52,7 @@ pip has no way to leave out a dependency; with pip, install seagrid with
 For development, clone the repository and use [uv](https://docs.astral.sh/uv/):
 
 ```bash
-git clone <repository-url> seagrid
+git clone https://github.com/brorfred/seagrid.git
 cd seagrid
 uv sync                   # creates .venv with the dev tools
 uv run pytest             # quick tests
@@ -60,13 +60,8 @@ uv run pytest             # quick tests
 
 ## Credentials
 
-Some sources need an account with the data provider:
-
-| Provider | Sources | How to give seagrid the credentials |
-|---|---|---|
-| Copernicus Marine | OSTIA, SMOC, CMEMS BGC, GlobColour | `copernicusmarine login`, or `username`/`password` in `.secrets.toml` |
-| NASA Earthdata | MODIS, VIIRS, SeaWiFS, OLCI, AVHRR OI, MUR | `~/.netrc` (`machine urs.earthdata.nasa.gov login USER password PASS`), or `EARTHDATA_USERNAME`/`EARTHDATA_PASSWORD` |
-| Mercator Ocean | GLORYS12 (`glorys`) | `~/.netrc` (`machine tds.mercator-ocean.fr login USER password PASS`); `glorys.check_auth()` tests it |
-
-Credentials always go in a `.secrets.toml` file (see {doc}`../configuration/index`),
-never in a `seagrid.toml` that is kept under version control.
+Three providers need a free account: Copernicus Marine (OSTIA, SMOC, CMEMS
+BGC, GlobColour), NASA Earthdata (MODIS, VIIRS, SeaWiFS, OLCI, AVHRR OI,
+MUR) and Mercator Ocean (GLORYS12).  All other sources, OC-CCI included,
+need none.  {doc}`credentials` shows how to set up each account, and
+`seagrid credentials` shows which ones seagrid can find.

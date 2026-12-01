@@ -4,5 +4,6 @@
 :maxdepth: 1
 
 installation
+credentials
 quickstart
 ```

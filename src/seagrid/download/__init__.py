@@ -17,6 +17,8 @@ cache
     ``.partial`` writes and completeness checks of cached files.
 optional
     The download packages a clean install may leave out.
+credentials
+    Which providers need an account, and whether its credentials are set up.
 
 The service modules are imported on first use, so importing
 :mod:`seagrid.download` does not load :mod:`earthaccess` or
@@ -41,6 +43,7 @@ if TYPE_CHECKING:
     from seagrid.download import (  # noqa: F401
         cache,
         copernicus,
+        credentials,
         earthdata,
         http,
         obpg,
@@ -55,6 +58,7 @@ _SUBMODULES = frozenset(
     {
         "cache",
         "copernicus",
+        "credentials",
         "earthdata",
         "http",
         "obpg",

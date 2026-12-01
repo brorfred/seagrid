@@ -21,6 +21,10 @@
 # Copernicus Marine sources fall back to the credentials stored by
 # `copernicusmarine login` when username/password are not set, and NASA
 # Earthdata sources use ~/.netrc or EARTHDATA_USERNAME / EARTHDATA_PASSWORD.
+# `seagrid credentials` shows which accounts are set up, and
+# https://brorfred.github.io/seagrid/getting_started/credentials.html shows
+# how to set up each one.  Sources from other providers (OC-CCI included) need
+# no account.
 #
 # Each [section] is a Dynaconf environment.  [default] applies to all of
 # them, and each data source reads its own section.  A single key can be

@@ -1,6 +1,6 @@
 [project]
 name = "seagrid"
-version = "2.5.1"
+version = "2.5.2"
 description = "Download, cache, open, regrid and match gridded ocean data from satellites, models and climatologies."
 readme = "README.md"
 license = "MIT"

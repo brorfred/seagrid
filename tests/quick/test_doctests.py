@@ -16,6 +16,7 @@ MODULES = [
     "seagrid.download.cache",
     "seagrid.download.obpg",
     "seagrid.download.optional",
+    "seagrid.download.credentials",
     "seagrid.sources.base",
     "seagrid.sources.families",
     "seagrid.sources.module",
