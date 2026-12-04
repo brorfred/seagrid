@@ -299,6 +299,11 @@ def subset(
     except Exception as err:
         cache.discard(dest)
         raise _wrap(err, f"subset of {dataset_id}") from err
+    # The toolbox appends ".zarr" to a Zarr output name without it
+    # ("x.zarr.partial" -> "x.zarr.partial.zarr").
+    appended = tmp.with_name(tmp.name + ".zarr")
+    if not tmp.exists() and appended.exists():
+        appended.rename(tmp)
     if not tmp.exists():
         raise DownloadError(f"Copernicus Marine subset of {dataset_id} wrote nothing")
     return cache.finish(dest)

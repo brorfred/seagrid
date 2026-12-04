@@ -1,6 +1,6 @@
 """CAFE net primary production, as a module.
 
-Every member of :class:`seagrid.sources.pp.cafe.CAFE`
+Every member of :class:`seagrid.sources.pp.ocean_productivity.CAFE`
 is available as a module attribute::
 
     from seagrid.pp import cafe

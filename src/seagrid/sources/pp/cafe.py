@@ -1,16 +1,17 @@
-"""CAFE net primary production (Oregon State University)."""
+"""HDF4 reader of the Oregon State Ocean Productivity files (pyhdf).
+
+The CAFE source is :class:`seagrid.sources.pp.ocean_productivity.CAFE`; it is
+imported here so that ``from seagrid.sources.pp.cafe import CAFE`` keeps working.
+"""
 
 from __future__ import annotations
 
 import pathlib
 
 import numpy as np
-import pandas as pd
 import xarray as xr
 
-from seagrid.download import cache, http
-from seagrid.sources.base import add_history
-from seagrid.sources.families import HTTPSource
+from seagrid.sources.pp.ocean_productivity import CAFE
 
 __all__ = ["CAFE", "read_hdf4"]
 
@@ -52,69 +53,3 @@ def read_hdf4(path: pathlib.Path) -> xr.Dataset:
         return xr.Dataset(data_vars, attrs=dict(hdf.attributes()))
     finally:
         hdf.end()
-
-
-class CAFE(HTTPSource):
-    """CAFE net primary production from MODIS-Aqua R2022, monthly, 1/6°.
-
-    The server has gzipped HDF4 files named by the year and day of year of
-    the first day of the month; they are converted to netCDF on download
-    (lat ascending, ``lat``/``lon`` from the NASA 18 km grid).
-
-    Settings section ``[cafe]``.  Silsbe et al. (2016),
-    doi:10.1002/2016GB005521.
-
-    Examples
-    --------
-    >>> import seagrid
-    >>> seagrid.get_source("cafe").filename("2020-02-15")
-    'cafe.2020032.nc'
-    """
-
-    name = "cafe"
-    title = "CAFE net primary production, MODIS R2022 (Oregon State)"
-    family = "pp"
-    default_timetype = "monthly"
-    default_data_var = "npp"
-
-    def _remote_name(
-        self,
-        dtm: pd.Timestamp,
-        data_var: str | None,
-        timetype: str,
-        resolution: str | None,
-    ) -> str:
-        return (
-            self._filename(dtm, data_var, timetype, resolution).removesuffix(".nc")
-            + ".hdf.gz"
-        )
-
-    def _fetch(
-        self,
-        dtm: pd.Timestamp,
-        data_var: str | None,
-        timetype: str,
-        resolution: str | None,
-        dest: pathlib.Path,
-    ) -> pathlib.Path:
-        gz = dest.parent / self._remote_name(dtm, data_var, timetype, resolution)
-        http.fetch(
-            self._remote_url(dtm, data_var, timetype, resolution),
-            gz,
-            timeout=float(self.settings.get("timeout", 60)),
-            progress=bool(self.settings.get("progress", False)),
-            force=True,
-        )
-        hdf = http.uncompress(gz)
-        try:
-            ds = read_hdf4(hdf).isel(y=slice(None, None, -1))
-            grid = self.grid(resolution)
-            ds = ds.rename({"y": "lat", "x": "lon"}).assign_coords(
-                lat=grid.lat, lon=grid.lon
-            )
-            add_history(ds, "converted from HDF4; flipped to latitude ascending")
-            tmp = cache.partial(dest)
-            ds.to_netcdf(tmp)
-        finally:
-            hdf.unlink(missing_ok=True)
-        return cache.finish(dest)

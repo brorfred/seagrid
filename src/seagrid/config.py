@@ -47,6 +47,7 @@ Examples
 
 from __future__ import annotations
 
+import functools
 import os
 import pathlib
 import tomllib
@@ -119,8 +120,12 @@ CREDENTIAL_KEYS = frozenset({"username", "password", "token", "appkey"})
 OPTIONAL_KEYS = frozenset({"geodir"})
 
 
+@functools.cache
 def _template() -> dict[str, dict[str, Any]]:
-    """Return the template as ``{section: {key: value}}`` with lower-case keys."""
+    """Return the template as ``{section: {key: value}}`` with lower-case keys.
+
+    Read once; do not modify the result.
+    """
     with TEMPLATE.open("rb") as fh:
         raw = tomllib.load(fh)
     return {

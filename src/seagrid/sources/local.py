@@ -14,7 +14,7 @@ import xarray as xr
 from seagrid.sources.base import rename_vars
 from seagrid.sources.families import LocalSource
 
-__all__ = ["IFADO", "KdCCI", "Mercator12", "OCCCILocal", "PSM"]
+__all__ = ["IFADO", "KdCCI", "Mercator12", "OCCCILocal"]
 
 
 class _Renaming(LocalSource, register=False):
@@ -57,27 +57,6 @@ class IFADO(_Renaming):
     title = "iFADO daily primary production (S05), local files"
     family = "pp"
     default_data_var = "PP"
-
-
-class PSM(_Renaming):
-    """BICEP/Kulk et al. (2020) monthly primary production, 9 km, local files.
-
-    Settings section ``[psm]`` (2.x modules ``seagrid.pp.psm`` and
-    ``seagrid.pp.read_pp.kulk2020``).
-
-    Examples
-    --------
-    >>> import seagrid
-    >>> seagrid.get_source("psm").filename("2010-01-15")
-    'BICEP_NCEO_PP_ESA-OC-L3S-MERGED-1M_MONTHLY_9km_mapped_201001-fv4.2.nc'
-    """
-
-    name = "psm"
-    aliases = ("kulk2020",)
-    title = "Primary production, Kulk et al. (2020), monthly 9 km, local files"
-    family = "pp"
-    default_timetype = "monthly"
-    default_data_var = "pp"
 
 
 class OCCCILocal(_Renaming):

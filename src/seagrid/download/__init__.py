@@ -9,6 +9,8 @@ earthdata
     NASA Earthdata login, CMR search and authenticated downloads.
 copernicus
     Copernicus Marine file downloads and subsets.
+eumetsat
+    EUMETSAT Data Store search and product-entry downloads.
 opendap
     Remote OPeNDAP datasets and local caching to netCDF/Zarr.
 obpg
@@ -45,6 +47,7 @@ if TYPE_CHECKING:
         copernicus,
         credentials,
         earthdata,
+        eumetsat,
         http,
         obpg,
         opendap,
@@ -60,6 +63,7 @@ _SUBMODULES = frozenset(
         "copernicus",
         "credentials",
         "earthdata",
+        "eumetsat",
         "http",
         "obpg",
         "opendap",

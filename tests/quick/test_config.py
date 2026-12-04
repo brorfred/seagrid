@@ -62,3 +62,34 @@ def test_source_settings_follow_environment_changes(monkeypatch):
     assert config.source_settings("smoc")["datadir"] == "/first/CMEMS/SMOC"
     monkeypatch.setenv("SEAGRID_BASEDATADIR", "/second")
     assert config.source_settings("smoc")["datadir"] == "/second/CMEMS/SMOC"
+
+
+def test_user_variant_keys_merge_over_the_template(tmp_path, monkeypatch):
+    """A user file that sets one key of a variant keeps its other keys."""
+    import seagrid
+
+    (tmp_path / "seagrid.toml").write_text(
+        '[vgpm.variants.seawifs]\ndatadir = "/elsewhere/seawifs"\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    from seagrid import config
+
+    monkeypatch.setattr(config, "CURR_DIR", tmp_path)
+    files = config._settings_files()
+    monkeypatch.setattr(config, "settings_files", files)
+    monkeypatch.setattr(
+        config,
+        "settings",
+        config.Dynaconf(
+            environments=True,
+            envvar_prefix="SEAGRID",
+            preload=[str(config.TEMPLATE)],
+            settings_files=[str(p) for p in files],
+            merge_enabled=False,
+            load_dotenv=False,
+        ),
+    )
+    src = seagrid.get_source("vgpm", variant="seawifs")
+    assert str(src.datadir()) == "/elsewhere/seawifs"
+    assert "vgpm.r2022.s.chl.a.sst" in src.settings["remotedir"]
+    assert str(src.settings["dtm_min"]) == "1997-10-01"

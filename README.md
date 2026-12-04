@@ -16,9 +16,11 @@ Supported products:
 
 - **Ocean colour:** MODIS, VIIRS, SeaWiFS, OLCI, OC-CCI
 - **Sea surface temperature:** OSTIA, ACSPO, AVHRR OI, MUR
-- **Ocean models:** SMOC, CMEMS BGC, MIMOC, and GLORYS12, ECCO2 and the
-  Scripps Gulf of Guinea run on their own grids (used by tracmass)
-- **Primary production:** CAFE
+- **Ocean models:** SMOC, CMEMS BGC, MIMOC, the GLORYS12 reanalysis on its
+  regular grid, and GLORYS12, ECCO2 and the Scripps Gulf of Guinea run on
+  their own grids (used by tracmass)
+- **Primary production:** VGPM, Eppley-VGPM, CbPM, CAFE (Oregon State) and
+  the BICEP product of Kulk et al. (2020)
 - **Static fields:** bathymetry (GEBCO) and Longhurst biogeographical
   provinces
 

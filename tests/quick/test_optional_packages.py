@@ -59,6 +59,7 @@ def test_seagrid_works_without_download_packages(tmp_path):
         ("copernicusmarine", "seagrid.get_source('ostia').download('2010-01-01')"),
         ("earthaccess", "seagrid.get_source('mur25').download('2010-01-01')"),
         ("pyhdf", "from seagrid.sources.pp import cafe; cafe.read_hdf4('x.hdf')"),
+        ("eumdac", "from seagrid.download import eumetsat; eumetsat.datastore()"),
     ],
 )
 def test_source_names_missing_package(package, code, tmp_path):

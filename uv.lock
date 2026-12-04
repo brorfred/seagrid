@@ -773,6 +773,21 @@ wheels = [
 ]
 
 [[package]]
+name = "eumdac"
+version = "4.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "paho-mqtt" },
+    { name = "pyyaml" },
+    { name = "requests" },
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/14/70/d78a855ac9737d7a7e060af3ca19612b42699f5e64352d0799207884b0de/eumdac-4.0.0.tar.gz", hash = "sha256:77aabac979d879f8a14573555c36dfc58448d9a4bb5624aa33eb6b20d0bc38e6", size = 98193, upload-time = "2026-11-16T14:58:29.388Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/86/0a/5786c55c3b7efe29d4cdc1e4f621873026a8d93e2d5af3c35fe60f79d36d/eumdac-4.0.0-py3-none-any.whl", hash = "sha256:7c2a5e672a3709428b26398bb9bcce5a605e098a288a106f6cbd3203b7659a6e", size = 109746, upload-time = "2026-11-16T14:58:28.09Z" },
+]
+
+[[package]]
 name = "executing"
 version = "2.2.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1984,6 +1999,15 @@ wheels = [
 ]
 
 [[package]]
+name = "paho-mqtt"
+version = "2.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/da/66/bba39edaac853235385c59e1e30600cd104b8779164c181780742d8095fc/paho_mqtt-2.2.0.tar.gz", hash = "sha256:bcf706f03f1f49e0fc3ae166dc7b67ee35463496f8bdfd7c9c36181f6ba635c9", size = 133751, upload-time = "2026-11-04T20:10:51.405Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/bf/af/fea4b0ee14cee6149f18d180430a14be0963b9a4fbc7875421a7de75f831/paho_mqtt-2.2.0-py3-none-any.whl", hash = "sha256:3243630f7c2b05f71d1de8c6f59865eb04d3a59ae8c866e92377faed6753db4d", size = 77202, upload-time = "2026-11-04T20:10:50.148Z" },
+]
+
+[[package]]
 name = "pandas"
 version = "2.3.3"
 source = { registry = "https://pypi.org/simple" }
@@ -3060,6 +3084,7 @@ dependencies = [
     { name = "dask" },
     { name = "dynaconf" },
     { name = "earthaccess" },
+    { name = "eumdac" },
     { name = "netcdf4" },
     { name = "numpy" },
     { name = "pandas" },
@@ -3117,6 +3142,7 @@ requires-dist = [
     { name = "dask", specifier = ">=2024.1" },
     { name = "dynaconf", specifier = ">=3.2" },
     { name = "earthaccess", specifier = ">=0.11.0" },
+    { name = "eumdac", specifier = ">=3" },
     { name = "netcdf4", specifier = ">=1.7.2" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pandas", specifier = ">=2.2" },

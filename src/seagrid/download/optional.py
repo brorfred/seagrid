@@ -10,7 +10,7 @@ Examples
 --------
 >>> from seagrid.download import optional
 >>> sorted(optional.PACKAGES)
-['copernicusmarine', 'earthaccess', 'pyhdf']
+['copernicusmarine', 'earthaccess', 'eumdac', 'pyhdf']
 >>> isinstance(optional.status(), dict)
 True
 """
@@ -24,12 +24,14 @@ __all__ = ["PACKAGES", "missing", "status"]
 #: Package name -> the sources that need it.
 PACKAGES: dict[str, str] = {
     "copernicusmarine": (
-        "the Copernicus Marine sources (cmems_globgc, glorys_carb, ostia, smoc)"
+        "the Copernicus Marine sources "
+        "(cmems_globgc, glorys_carb, glorys_phy, ostia, smoc)"
     ),
     "earthaccess": (
         "the NASA Earthdata sources (avhrr, modis_a, mur25, olci, seawifs, viirs)"
     ),
-    "pyhdf": "the CAFE primary production source (HDF4 files)",
+    "eumdac": "the EUMETSAT Data Store back end (seagrid.download.eumetsat)",
+    "pyhdf": "seagrid.sources.pp.cafe.read_hdf4 (HDF4 files with pyhdf)",
 }
 
 
@@ -50,7 +52,7 @@ def missing(package: str) -> ImportError:
     Examples
     --------
     >>> print(missing("pyhdf"))  # doctest: +ELLIPSIS
-    pyhdf is not installed; it is needed by the CAFE primary production ...
+    pyhdf is not installed; it is needed by seagrid.sources.pp.cafe.read_hdf4 ...
     """
     return ImportError(
         f"{package} is not installed; it is needed by {PACKAGES[package]}. "

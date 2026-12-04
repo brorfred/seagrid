@@ -1,6 +1,6 @@
 """Kulk et al. (2020) primary production (local files), as a module.
 
-Every member of :class:`seagrid.sources.local.PSM`
+Every member of :class:`seagrid.sources.pp.psm.PSM`
 is available as a module attribute::
 
     from seagrid.pp import psm

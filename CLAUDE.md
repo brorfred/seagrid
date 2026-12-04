@@ -3,12 +3,15 @@
 seagrid gives one interface for downloading, caching, opening, regridding and
 matching gridded ocean data: satellite ocean colour (MODIS, VIIRS, SeaWiFS,
 OLCI, OC-CCI), SST (OSTIA, ACSPO, AVHRR-OI, GHRSST MUR), models (GLORYS,
-SMOC, CMEMS BGC, MIMOC), static fields (GEBCO, Longhurst) and primary
-production products (CAFE, S05, PSM).
+SMOC, CMEMS BGC, GLORYS12 reanalysis, MIMOC), static fields (GEBCO, Longhurst)
+and primary production products (VGPM, Eppley, CbPM, CAFE, S05, PSM).
 
-The package is in the middle of the **2.5 refactoring** on branch `2_5`.
-The plan, inventory and decisions are in `docs/dev/refactor_2_5.md`. Read it
-before changing package structure, and keep it updated when a decision changes.
+The **2.5 refactoring** (phases 1–8) is done and released (2.5.0 on
+2026-11-30, then 2.5.1 and 2.5.2 on PyPI). Work continues on branch `2_5`,
+which is fast-forwarded into `master`. The plan, inventory and decisions are
+in `docs/dev/refactor_2_5.md`. Read it before changing package structure,
+and keep it and this file updated when a decision changes. The decisions in
+this file are binding; change them only after asking the user.
 
 ## Goals of the 2.5 refactoring
 
@@ -62,6 +65,32 @@ importable, and must not be collected by pytest (`testpaths = ["tests"]`).
   `.secrets.toml` (git-ignored), `~/.netrc`, environment variables or the
   system keyring, never in `settings.toml` or the template.
 - Don't commit or push unless asked.
+- Another session may be working in the same checkout. Leave changes you
+  did not make alone (don't revert, stage or reformat them).
+
+## Dependencies and packaging
+
+- **Build:** hatchling. The version exists only in `pyproject.toml`
+  (change it with `uv version`); `seagrid.__version__` and the docs read it
+  from the installed package metadata.
+- **The sdist is an explicit include list** (`src/seagrid`, `tests`, `docs`
+  without `docs/dev`, `README.md`, `LICENSE`, `pyproject.toml`). The
+  repository root holds user data and scratch scripts that must never be
+  published; extend the list rather than removing it.
+- **License:** MIT (`LICENSE`, `license = "MIT"`).
+- **Python** `>=3.11, <3.15`.
+- **Download packages are dependencies by default but optional at run
+  time.** `copernicusmarine`, `earthaccess` and `pyhdf` (and any new package
+  that only some sources need) are imported only where they are used, inside
+  the function or module that needs them, and a failed import raises
+  `seagrid.download.optional.missing("<package>")`. Add a new one to
+  `optional.PACKAGES` and to the table in
+  `docs/getting_started/installation.md`. A "clean" install leaves them out
+  with uv's `exclude-dependencies`; `import seagrid` and every other source
+  must still work (`tests/quick/test_optional_packages.py`,
+  `tests/install/test_package.py::test_wheel_installs_clean`).
+- **Not dependencies:** satpy, scikit-learn, haversine, keyring. `shapely`
+  (polygon rasterizing) and `pyshp` (shapefiles) are.
 
 ## Target package layout
 
@@ -71,6 +100,7 @@ src/seagrid/
   config.py              # Dynaconf loader, init(), check_settings(), change_env()
   settings_template.toml # commented template written by seagrid.init(); no secrets
   timetypes.py           # canonical time types and their aliases
+  typing.py              # DatetimeLike and other shared type aliases
   sources/
     base.py              # DataSource base class + _postprocess helpers
     families.py          # OBPG, Copernicus, OPeNDAP, HTTP, Earthdata, Local
@@ -78,16 +108,24 @@ src/seagrid/
     module.py            # bind(): module-level access (seagrid.ostia.open_dataset)
     ocean_colour/        # modis, viirs, seawifs, olci, oc_cci, carbon (psd, bicep)
     sst/                 # ostia, acspo, ghrsst (avhrr, mur25)
-    model/               # smoc, cmems_globgc, glorys_carb, mimoc; ocean_model.py
+    model/               # smoc, cmems_globgc, glorys_carb, glorys_phy, mimoc; ocean_model.py
                          # (ModelSource) with glorys, ecco2, scrippsgog
     static/              # gebco, longhurst
-    pp/                  # cafe
-    local.py             # sources on local disks: ifado, psm, oc_cci_local, kd_cci, mercator12
-  <name>.py              # one source module per source (bind), e.g. ostia.py
+    pp/                  # ocean_productivity (vgpm, eppley, cbpm, cafe), psm
+    local.py             # sources on local disks: ifado, oc_cci_local, kd_cci, mercator12
+  <name>.py              # one source module per source (bind), e.g. ostia.py; sources
+                         # that had a 2.x subpackage path keep it (gcm/smoc.py,
+                         # pp/cafe.py, bicep/bicep_cp.py); see seagrid.SOURCE_MODULES
+  longhurst.py           # source module + province tables, resample(grid)
   download/
+    errors.py            # DownloadError, AuthenticationError (a DownloadError)
+    cache.py             # .partial writes, completeness checks of cached files
+    optional.py          # PACKAGES a clean install may leave out; missing(), status()
+    credentials.py       # PROVIDERS needing an account; status(), report()
     http.py              # the one streamed HTTP download (retries, atomic write, progress)
     earthdata.py         # NASA Earthdata session + CMR search
     copernicus.py        # copernicusmarine get/subset
+    eumetsat.py          # EUMETSAT Data Store search, product-entry downloads (swaths)
     opendap.py           # pydap/xarray remote open + local cache (netCDF/Zarr)
     obpg.py              # OBPG/NASA L3 filename rules
   grids/
@@ -98,9 +136,11 @@ src/seagrid/
   resample.py            # regrid, BinResampler (pyresample bucket), nearest
   match.py               # Match: point observations -> any source (Grid.nearest)
   climatology.py         # build(): monthly climatology of any source on any Grid
-  geospatial.py          # landmask, distance_from_land, cell_area, area_weighted_mask
+  geospatial.py          # landmask(_from_elevation/_flags/_kmt), distance_from_land,
+                         # rasterize, sample_nearest, fill_nearest, cell_area
   utils/, gridtools.py   # 2.x helpers, thin wrappers on grids.metrics
-  cli.py                 # click CLI: seagrid init/list/download/check
+  cli.py                 # click CLI: seagrid init, sources, describe, download, check,
+                         # downloaded, credentials, config files/check/show
 tests/
   conftest.py            # --level option, markers, fixtures, synthetic data
   quick/  install/  full/
@@ -167,6 +207,46 @@ their output must stay identical to what tracmass reads (cache layout and
 file names included). Hooks receive the *start* of the period for `8day`, `monthly`
 and `climatology`; `static` sources ignore `dtm`.
 
+### Geographic fields and Longhurst provinces
+
+Every source has the geographic fields of its own grid as *methods* (not
+properties), all with `cache=True`:
+
+- `lats()`, `lons()`, `dx()`, `dy()`, `area()` return numpy arrays (2-D;
+  read-only broadcast views for rectilinear grids), kept only in memory in
+  `source._cache`, keyed by `(field, tag)`. `cache=False` computes and
+  keeps nothing.
+- `landmask()`, `distance_from_land()` and the Longhurst methods return
+  DataArrays. They go through `_stored_field`: memory, then a Zarr store in
+  `geodir()`, then build and write. A stored field carries
+  `attrs["seagrid_grid"]`, a hash of the grid coordinates
+  (`_grid_fingerprint`), and is rebuilt when the grid changes. The tag in
+  the store name includes every argument that changes the result (for
+  Longhurst: resolution, version, `nofill`). `clear_cache(disk=True)` also
+  deletes the stores.
+- `geodir()` is the `geodir` setting, else `<datadir>/geo` (`geo_<variant>`
+  for a variant); `LocalSource` uses `<basedatadir>/geo/<name>`, so nothing
+  is written next to the user's own files.
+- Land comes from the source itself when it can (`land_from`, a class
+  attribute): `"flags"` (the GHRSST L4 `mask` bit, OSTIA, MUR, AVHRR),
+  `"nan"` (always-NaN cells of a model field: SMOC, CMEMS BGC, the
+  Copernicus GLORYS products, Mercator12), otherwise `"gebco"` (GEBCO elevation averaged onto the grid,
+  land where more than half the cell is above sea level).
+- The name is `distance_from_land`. Model sources (`ModelSource`) keep
+  tracmass's `landmask(k)` and `distance_to_land(k)` for depth level `k`.
+- Longhurst: `longhurst_provinces()`, `longhurst_biomes()`,
+  `longhurst_basins()` (`version=`, `fill=`, `cache=`). Version `"2007"`
+  (the default; 57 provinces, the 1/6° grid `Longhurst_Regions_2007.nc`,
+  2.x numbering, its raw codes mapped by the explicit table
+  `RAW_CODES_2007`, never by rank) or `"1995"` (54 polygons from the Marine
+  Regions WFS at VLIZ, SAERI as mirror, rasterized with shapely; **using it
+  warns**, because its provinces and numbers differ). No server offers the
+  2007 grid any more: it must be copied into the data directory, and a
+  missing file raises `FileNotFoundError` saying where to put it.
+  `fill=True` gives ocean cells outside every province the nearest province.
+  `seagrid.longhurst.resample(grid)` does the same for any grid, without
+  filling.
+
 ### Adding a source
 
 0. Check the real archive first (CMR, `copernicusmarine get --dry-run`,
@@ -190,6 +270,11 @@ and `climatology`; `static` sources ignore `dtm`.
    `pytest --level=full -k <name>` (or at least `-k time_range_on_server`)
    once before committing.
 6. Classes defined in tests use `class X(HTTPSource, register=False)`.
+7. If the source needs an account, add it to the provider's `sources` in
+   `download/credentials.py` (`PROVIDERS`), or add a new provider there and
+   a section in `docs/getting_started/credentials.md`. If it needs a
+   package other sources don't, see *Dependencies and packaging*. Set
+   `land_from` if the data mark land themselves.
 
 ### Conventions all sources follow
 
@@ -211,7 +296,23 @@ and `climatology`; `static` sources ignore `dtm`.
   daily vs monthly product IDs) are sub-tables of the source's settings
   section, chosen when the source is created:
   `get_source("ostia", variant="nrt")`. Precedence: section < variant <
-  keyword overrides.
+  keyword overrides. Variants are chosen when the source is created, never
+  per call.
+- `open_dataset(dtm, data_var=None)` returns every variable unless
+  `data_var` is given; for sources with one variable per file the default
+  variable picks the file. When a file has no time dimension, `time` is a
+  scalar coordinate (the start of the period), and `open_mfdataset`
+  concatenates along it.
+- Coarser time types (8-day, monthly from daily files) are built
+  automatically as cached NaN-aware means. Missing input files are skipped
+  with a warning and recorded (`seagrid_n_files`, `seagrid_missing`
+  attributes); the mean fails only if no file exists or the period is not
+  complete yet.
+- Credentials: never in module code, and sources add no password prompts
+  of their own (only the provider tools may ask). Missing or refused
+  credentials raise
+  `seagrid.download.AuthenticationError` (a `DownloadError`) naming where
+  the login should be (see *Configuration*).
 - Errors: raise `FileNotFoundError` for a date that does not exist,
   `seagrid.download.DownloadError` for server or transfer failures,
   `ValueError` for bad arguments. Never use bare `except:`, and never
@@ -265,7 +366,16 @@ variables, resolutions, DOIs. Environment variables use the `SEAGRID_`
 prefix. `seagrid.init(path)` writes the commented template, and
 `config.check_settings()` warns about unknown keys. When you add a key,
 update `KNOWN_KEYS`, the template and `docs/configuration/settings.md`
-together.
+together. Keys that may be absent from the template (such as `geodir`) go
+in `OPTIONAL_KEYS`.
+
+Credentials are looked for in this order: a source's `username`/`password`
+settings (from a `.secrets.toml`; `CREDENTIAL_KEYS` are masked by
+`seagrid config show`), then the provider's own mechanism:
+`copernicusmarine login` or `COPERNICUSMARINE_SERVICE_*` (Copernicus
+Marine), `~/.netrc` or `EARTHDATA_*` (NASA Earthdata, via earthaccess),
+`~/.netrc` (Mercator THREDDS). `seagrid credentials` (and `seagrid init`)
+report which providers are set up without contacting a server. No keyring.
 
 ## Coding standards
 
@@ -346,6 +456,11 @@ Rules:
   rely on files under `~/.seagrid` or `/data`.
 - Point `basedatadir` at `tmp_path` through a fixture that sets up an
   isolated Dynaconf environment.
+- `tests/full/test_sources.py` has `KNOWN_UNAVAILABLE`, keyed by source name
+  or `"name-variant"`, with the reason and date: sources whose server is
+  gone or down are expected failures there, not removed from the registry.
+- Doctests of public modules run in the quick suite
+  (`tests/quick/test_doctests.py`); add new modules to its list.
 
 ## Releasing
 
@@ -393,3 +508,29 @@ ranges, credentials), `docs/user_guide/` (grids, resampling, matching,
 climatologies), `docs/api/`, `docs/dev/` (excluded from the build).
 GitHub Pages is published by `.github/workflows/docs.yml`. Update docs in the
 same change as code.
+
+- The site is <https://brorfred.github.io/seagrid/>; `docs/conf.py` sets
+  `html_baseurl` and the GitHub link. Pushing `master` to `github` deploys it.
+- `docs/sources/_generated.md` is written from the registry by
+  `docs/conf.py` at build time; don't edit it.
+- `docs/getting_started/credentials.md` has one section per provider that
+  needs an account, and lists the sources that need none.
+- `docs/changelog.md` gets an `## X.Y.Z (unreleased)` entry with every
+  user-visible change.
+- `README.md` follows the readme-best-practices template
+  (<https://github.com/jehna/readme-best-practices>): tagline, intro,
+  Installing / Getting started (+ Initial configuration), Features,
+  Configuration, Developing (Building, Deploying / Publishing),
+  Contributing, Links, Licensing. It is also the PyPI page, so links are
+  absolute URLs, and its code examples must run.
+
+## tracmass
+
+seagrid is the upstream of the ocean-model readers that tracmass
+(`~/code/tracmass/tracmass_jax`, branch `seagrid_upstream`) uses: `glorys`,
+`ecco2`, `scrippsgog`, `inventory`, `download.cache` (tracmass's
+`zarr_cache`) and the coast helpers in `geospatial`. tracmass depends on
+seagrid (a path dependency for now; it can move to `seagrid>=2.5` from
+PyPI). Changes to these readers must keep their output, chunking, cache
+layout and file names identical to what tracmass reads, and should be
+checked with tracmass's test suite.

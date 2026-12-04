@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased
+
+### New sources: satellite primary production and the GLORYS12 reanalysis
+
+Moved here from the ppforest project's own download scripts.
+
+- `vgpm`, `eppley`, `cbpm` (new) and `cafe`: monthly NPP on the 1/6° grid
+  from the Oregon State Ocean Productivity site, release R2022, MODIS-Aqua
+  by default and SeaWiFS as the `"seawifs"` variant (all four; `cafe` had
+  MODIS only).  One class, `sources.pp.ocean_productivity`.  The files are
+  kept as downloaded (`.hdf.gz`) and read by `read_hdf_gz`, which parses
+  the HDF4 blocks directly, so pyhdf is no longer needed for them.
+  **Changed:** `cafe` stored converted netCDF files in `pp/cafe`; it now
+  keeps the original files in `pp/cafe/modis` (old `.nc` files still open
+  if `filename` and `datadir` are set back).
+- `psm` downloads the BICEP files of Kulk et al. (2020) from CEDA
+  (`HTTPSource`; it was a local-files source).  **Changed:** its default
+  `datadir` is `<basedatadir>/BICEP/PP`; set `datadir` to an existing copy
+  to use it without downloading.
+- `glorys_phy` (new): the GLORYS12 multi-year reanalysis on its regular
+  1/12° grid (`cmems_mod_glo_phy_my_0.083deg_P1D-m` / `_P1M-m`), daily and
+  monthly subsets of `data_vars` (default the mixed-layer depth `mlotst`),
+  one Zarr store per time step.
+- New download back end `seagrid.download.eumetsat`: EUMETSAT Data Store
+  search and downloads of single files of a product (e.g. Sentinel-3 OLCI
+  Level-2 swaths), with the API key from `EUMETSAT_CONSUMER_KEY` /
+  `_SECRET` or `~/.eumdac/credentials`.  New dependency `eumdac`
+  (optional, like `copernicusmarine`).
+
+### Fixes
+
+- `rename_vars` failed when a file has both `lat` and `latitude` (the PSM
+  files); the redundant variable is now dropped.
+- A user settings file that set one key of a variant (e.g.
+  `[vgpm.variants.seawifs] datadir = ...`) replaced the whole variant, so
+  its other keys from the template were lost.  Variants are now merged key
+  by key over the template's.
+- `download.copernicus.subset` to a Zarr store failed with "wrote nothing":
+  the toolbox appends `.zarr` to the temporary name (`x.zarr.partial` ->
+  `x.zarr.partial.zarr`).  This affected every source with
+  `method = "subset"`.
+
 ## 2.5.2 (2026-12-01)
 
 - New credentials guide (`docs/getting_started/credentials.md`), with a

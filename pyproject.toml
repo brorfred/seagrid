@@ -34,6 +34,7 @@ dependencies = [
     # seagrid.download.optional and docs/getting_started/installation.md).
     "copernicusmarine>=2",
     "earthaccess>=0.11.0",
+    "eumdac>=3",
     "pyhdf>=0.11.6",
     "rich>=13.0.0",
     "zarr>=3",

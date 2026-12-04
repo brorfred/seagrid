@@ -5,7 +5,7 @@ free account, and seagrid needs your login for them:
 
 | Provider | Sources |
 |---|---|
-| [Copernicus Marine](#copernicus-marine) | `ostia`, `smoc`, `cmems_globgc` (GlobColour), `glorys_carb` |
+| [Copernicus Marine](#copernicus-marine) | `ostia`, `smoc`, `cmems_globgc` (GlobColour), `glorys_carb`, `glorys_phy` |
 | [NASA Earthdata](#nasa-earthdata) | `modis_a`, `viirs`, `seawifs`, `olci`, `avhrr`, `mur25` |
 | [Mercator Ocean](#mercator-ocean) | `glorys` (GLORYS12 on Mercator's THREDDS server) |
 
@@ -20,7 +20,7 @@ seagrid credentials
 
 ```text
 Credentials (needed only for these sources; all others are open):
-  Copernicus Marine  found    cmems_globgc, glorys_carb, ostia, smoc (~/.copernicusmarine/.copernicusmarine-credentials)
+  Copernicus Marine  found    cmems_globgc, glorys_carb, glorys_phy, ostia, smoc (~/.copernicusmarine/.copernicusmarine-credentials)
   NASA Earthdata     found    avhrr, modis_a, mur25, olci, seawifs, viirs (~/.netrc)
   Mercator Ocean     missing  glorys
 ```
@@ -171,6 +171,34 @@ The other Copernicus Marine products use the
    glorys.check_auth()     # True, or raises glorys.AuthError explaining why
    ```
 
+## EUMETSAT
+
+Needed only for the download back end `seagrid.download.eumetsat`, which
+searches the EUMETSAT Data Store and downloads single files of Level-2
+products (for example Sentinel-3 OLCI full-resolution swaths).  No gridded
+source uses it, so `seagrid credentials` does not list it.
+
+1. **Get an API key** (a consumer key and secret) at
+   <https://api.eumetsat.int/api-key/> after registering at EUMETSAT.
+
+2. **Give seagrid the key**, either with the eumdac command, which writes
+   `~/.eumdac/credentials`:
+
+   ```bash
+   eumdac set-credentials MY_KEY MY_SECRET
+   ```
+
+   or in the environment variables `EUMETSAT_CONSUMER_KEY` and
+   `EUMETSAT_CONSUMER_SECRET`.
+
+3. **Check** with a search that downloads nothing:
+
+   ```python
+   from seagrid.download import eumetsat
+
+   eumetsat.search("EO:EUM:DAT:0556", "2016-05-10", "2016-05-11")
+   ```
+
 ## Sources without an account
 
 These sources download from open servers, so they need no setup:
@@ -181,7 +209,8 @@ These sources download from open servers, so they need no setup:
 | `acspo` | NOAA ACSPO L3S SST | NOAA CoastWatch |
 | `bicep_cp`, `bicep_poc` | BICEP phytoplankton carbon, POC | CEDA |
 | `gebco` | GEBCO bathymetry | CEDA |
-| `cafe` | CAFE primary production | Oregon State University |
+| `vgpm`, `eppley`, `cbpm`, `cafe` | VGPM, Eppley-VGPM, CbPM and CAFE primary production | Oregon State University |
+| `psm` | BICEP primary production (Kulk et al. 2020) | CEDA |
 | `mimoc` | MIMOC climatology | NOAA PMEL |
 | `ecco2` | ECCO2 cube92 | APDRC (OPeNDAP) |
 | `scrippsgog` | Scripps Gulf of Guinea model | UCSD |

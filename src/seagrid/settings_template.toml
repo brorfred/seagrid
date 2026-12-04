@@ -268,6 +268,24 @@ grid = { dlat = 0.25, lat_range = [-80.125, 90.125], lon_range = [-180.125, 179.
 timetypes = ["daily", "monthly"]
 doi = "10.48670/moi-00019"
 
+[glorys_phy]
+# GLORYS12 multi-year physical reanalysis on the regular 1/12 degree grid,
+# subsets with data_vars (default the mixed-layer depth) and depth_bounds.
+# Checked 2026-12-01: monthly fields from 1993-01 to at least 2023-12.
+dataset_id = { daily = "cmems_mod_glo_phy_my_0.083deg_P1D-m", monthly = "cmems_mod_glo_phy_my_0.083deg_P1M-m" }
+filestamp = "glorys12_my_{dtm}.zarr"
+filestamp_format = { daily = "%Y%m%d", monthly = "%Y%m" }
+method = "subset"
+data_vars = ["mlotst"]
+depth_bounds = []
+coordinates_selection_method = "inside"
+dtm_min = "1993-01-01"
+dtm_max = "2023-12-31"
+datadir = "@format {this.basedatadir}/CMEMS/GLORYS12_MY"
+grid = { dlat = 0.08333333333333333, lat_range = [-80.04166666666667, 90.04166666666667], lon_range = [-180.04166666666667, 179.95833333333334] }
+timetypes = ["daily", "monthly"]
+doi = "10.48670/moi-00021"
+
 [glorys_carb]
 # Global ocean carbonate system, analysis and forecast, 1/4 degree.
 dataset_id = "cmems_mod_glo_bgc-car_anfc_0.25deg_P1D-m"
@@ -411,17 +429,93 @@ grid = "nasa_l3_9km"
 
 # --- Primary production ----------------------------------------------------------
 
-[cafe]
-# CAFE NPP from MODIS-Aqua R2022, monthly (Oregon State Ocean Productivity).
+# Monthly NPP on the 1/6 degree NASA grid from the Oregon State Ocean
+# Productivity site, release R2022, gzipped HDF4 kept as downloaded.  The
+# default is MODIS-Aqua; the seawifs variant has the SeaWiFS-based files.
+# Archive checked 2026-12-01 (directory listings).
+
+[vgpm]
+# Standard VGPM (Behrenfeld and Falkowski 1997).
 host = "https://orca.science.oregonstate.edu"
-remotedir = "data/1x2/monthly/cafe.modis.r2022/hdf"
-filename = "cafe.{year}{day_of_year:03}.nc"
+remotedir = "data/1x2/monthly/vgpm.r2022.m.chl.m.sst/hdf"
+filename = "vgpm.{year}{day_of_year:03}.hdf.gz"
 dtm_min = "2002-07-01"
 dtm_max = "2024-01-31"
 timetypes = ["monthly"]
-datadir = "@format {this.basedatadir}/pp/cafe"
+datadir = "@format {this.basedatadir}/pp/vgpm/modis"
+grid = "nasa_l3_18km"
+doi = "10.4319/lo.1997.42.1.0001"
+
+[vgpm.variants.seawifs]
+remotedir = "data/1x2/monthly/vgpm.r2022.s.chl.a.sst/hdf"
+dtm_min = "1997-10-01"
+dtm_max = "2009-04-30"
+datadir = "@format {this.basedatadir}/pp/vgpm/seawifs"
+
+[eppley]
+# Eppley-VGPM: the VGPM with the Eppley (1972) temperature dependence.
+host = "https://orca.science.oregonstate.edu"
+remotedir = "data/1x2/monthly/eppley.r2022.m.chl.m.sst/hdf"
+filename = "eppley.{year}{day_of_year:03}.hdf.gz"
+dtm_min = "2002-07-01"
+dtm_max = "2024-01-31"
+timetypes = ["monthly"]
+datadir = "@format {this.basedatadir}/pp/eppley/modis"
+grid = "nasa_l3_18km"
+
+[eppley.variants.seawifs]
+remotedir = "data/1x2/monthly/eppley.r2022.s.chl.a.sst/hdf"
+dtm_min = "1997-10-01"
+dtm_max = "2009-04-30"
+datadir = "@format {this.basedatadir}/pp/eppley/seawifs"
+
+[cbpm]
+# Carbon-based productivity model (Westberry et al. 2008).
+host = "https://orca.science.oregonstate.edu"
+remotedir = "data/1x2/monthly/cbpm2.modis.r2022/hdf"
+filename = "cbpm.{year}{day_of_year:03}.hdf.gz"
+dtm_min = "2002-07-01"
+dtm_max = "2023-11-30"
+timetypes = ["monthly"]
+datadir = "@format {this.basedatadir}/pp/cbpm/modis"
+grid = "nasa_l3_18km"
+doi = "10.1029/2007GB003078"
+
+[cbpm.variants.seawifs]
+remotedir = "data/1x2/monthly/cbpm2.seawifs.r2022/hdf"
+dtm_min = "1997-10-01"
+dtm_max = "2010-11-30"
+datadir = "@format {this.basedatadir}/pp/cbpm/seawifs"
+
+[cafe]
+# CAFE (Silsbe et al. 2016).
+host = "https://orca.science.oregonstate.edu"
+remotedir = "data/1x2/monthly/cafe.modis.r2022/hdf"
+filename = "cafe.{year}{day_of_year:03}.hdf.gz"
+dtm_min = "2002-07-01"
+dtm_max = "2024-01-31"
+timetypes = ["monthly"]
+datadir = "@format {this.basedatadir}/pp/cafe/modis"
 grid = "nasa_l3_18km"
 doi = "10.1002/2016GB005521"
+
+[cafe.variants.seawifs]
+remotedir = "data/1x2/monthly/cafe.seawifs.r2022/hdf"
+dtm_min = "1997-10-01"
+dtm_max = "2009-04-30"
+datadir = "@format {this.basedatadir}/pp/cafe/seawifs"
+
+[psm]
+# BICEP primary production of Kulk et al. (2020), monthly, 9 km, from CEDA
+# (checked 2026-12-01).  Set datadir to an existing copy to use it as is.
+host = "https://dap.ceda.ac.uk"
+remotedir = "neodc/bicep/data/marine_primary_production/v4.2/monthly/{year}"
+filename = "BICEP_NCEO_PP_ESA-OC-L3S-MERGED-1M_MONTHLY_9km_mapped_{year}{month:02}-fv4.2.nc"
+dtm_min = "1998-01-01"
+dtm_max = "2020-12-31"
+timetypes = ["monthly"]
+datadir = "@format {this.basedatadir}/BICEP/PP"
+doi = "10.5285/69b2c9c6c4714517ba10dab3515e4ee6"
 
 # --- Static fields and climatologies ---------------------------------------------
 
@@ -500,13 +594,6 @@ filename = "{yyyymmdd}.nc"
 dtm_min = "1998-01-01"
 dtm_max = "2020-12-31"
 timetypes = ["daily"]
-
-[psm]
-datadir = "/data/datasets/Projects/pp_par/data/9km_output/2021-02-18-fix-gku-mean-pe-cci-v4-2/CEDA"
-filename = "BICEP_NCEO_PP_ESA-OC-L3S-MERGED-1M_MONTHLY_9km_mapped_{year}{month:02}-fv4.2.nc"
-dtm_min = "1998-01-01"
-dtm_max = "2020-12-31"
-timetypes = ["monthly"]
 
 [mercator12]
 datadir = "/data/seagrid/glorys12/cGrid/{year}"

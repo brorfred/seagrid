@@ -1,1 +1,1 @@
-"""Primary-production source modules (CAFE, S05/iFADO, PSM) and helpers."""
+"""Primary-production source modules (VGPM, Eppley, CbPM, CAFE, S05/iFADO, PSM)."""

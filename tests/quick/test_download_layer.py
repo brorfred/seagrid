@@ -280,6 +280,22 @@ def test_subset_writes_via_partial(mock_subset, tmp_path):
     mock_subset.assert_not_called()
 
 
+@patch("seagrid.download.copernicus.copernicusmarine.subset")
+def test_subset_zarr_name_with_appended_suffix(mock_subset, tmp_path):
+    """The toolbox writes ``x.zarr.partial.zarr`` when asked for ``x.zarr.partial``."""
+
+    def fake_subset(**kw):
+        name = kw["output_filename"]
+        assert kw["file_format"] == "zarr"
+        small_ds().to_zarr(pathlib.Path(kw["output_directory"]) / (name + ".zarr"))
+
+    mock_subset.side_effect = fake_subset
+    dest = tmp_path / "sub.zarr"
+    assert copernicus.subset("DS", dest, start="2010-01-01") == dest
+    assert cache.is_complete(dest, "sst")
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["sub.zarr"]
+
+
 @patch(
     "seagrid.download.copernicus.copernicusmarine.subset", side_effect=ValueError("bad")
 )

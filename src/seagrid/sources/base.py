@@ -141,12 +141,24 @@ def rename_vars(ds: xr.Dataset, names: Mapping[str, str] | None = None) -> xr.Da
     >>> ds = xr.Dataset({"utotal": ("latitude", [1.0])}, {"latitude": [0.0]})
     >>> list(rename_vars(ds, {"utotal": "uvel"}).variables)
     ['uvel', 'lat']
+
+    A variable whose new name is already taken (e.g. a ``latitude`` data
+    variable next to a ``lat`` coordinate) is dropped instead:
+
+    >>> ds = xr.Dataset({"latitude": ("lat", [0.0])}, {"lat": [0.0]})
+    >>> list(rename_vars(ds).variables)
+    ['lat']
     """
     mapping = {
         old: new
         for old, new in {**COORD_NAMES, **dict(names or {})}.items()
         if old in ds.variables and old != new
     }
+    taken = [old for old, new in mapping.items() if new in ds.variables]
+    if taken:
+        ds = ds.drop_vars(taken)
+        add_history(ds, "dropped " + ", ".join(taken) + " (new name already present)")
+        mapping = {old: new for old, new in mapping.items() if old not in taken}
     if mapping:
         ds = ds.rename(mapping)
         add_history(
@@ -245,6 +257,31 @@ def parse_date(value: Any) -> pd.Timestamp:
     return pd.Timestamp(value).normalize()
 
 
+def _merge_variants(
+    template: Mapping[str, Any], table: Mapping[str, Any]
+) -> dict[str, dict[str, Any]]:
+    """Return the variants of a section, each key-wise over the template's.
+
+    Settings files replace nested tables as a whole, so a user file that sets
+    one key of a variant (``[vgpm.variants.seawifs] datadir = ...``) would
+    otherwise lose the variant's other keys.
+
+    Examples
+    --------
+    >>> template = {"nrt": {"host": "h", "datadir": "a"}}
+    >>> _merge_variants(template, {"nrt": {"datadir": "b"}})
+    {'nrt': {'host': 'h', 'datadir': 'b'}}
+    """
+    merged = {
+        str(k).lower(): {str(kk).lower(): vv for kk, vv in dict(v).items()}
+        for k, v in dict(template).items()
+    }
+    for name, keys in dict(table).items():
+        own = {str(kk).lower(): vv for kk, vv in dict(keys).items()}
+        merged[str(name).lower()] = {**merged.get(str(name).lower(), {}), **own}
+    return merged
+
+
 def _resolve(value: Any, st: Mapping[str, Any]) -> Any:
     """Resolve a Dynaconf ``@format`` string that was not resolved (overrides)."""
     if isinstance(value, str) and value.startswith("@format "):
@@ -337,7 +374,9 @@ class DataSource:
         overrides = dict(overrides)
         table = overrides.pop("variants", None) or st.pop("variants", None) or {}
         st.pop("variants", None)
-        variants = {str(k).lower(): v for k, v in dict(table).items()}
+        variants = _merge_variants(
+            config._template().get(self.name, {}).get("variants", {}), table
+        )
         if variant is not None:
             key = variant.lower()
             if key not in variants:

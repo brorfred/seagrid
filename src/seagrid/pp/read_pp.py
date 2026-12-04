@@ -19,7 +19,10 @@ __all__ = ["ifado", "kulk2020", "ll2ij"]
 
 
 def kulk2020(dtm: DatetimeLike = "2000-01-01") -> xr.Dataset:
-    """Open one month of Kulk et al. (2020) PP (:class:`~seagrid.sources.local.PSM`)."""
+    """Open one month of Kulk et al. (2020) PP.
+
+    See :class:`~seagrid.sources.pp.psm.PSM`.
+    """
     from seagrid.sources import get_source
 
     return get_source("psm").open_dataset(dtm)
