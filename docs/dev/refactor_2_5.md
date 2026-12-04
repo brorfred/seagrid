@@ -15,6 +15,9 @@ have been in the history since `5607834` ("Rename to seagrid").
   credentials itself.
 - Rewriting the history (`git filter-repo`) is only worth it if the repo is
   or will be public. Rotating the passwords is required either way.
+- 2026-11-30: the public GitHub repository got a fresh history (one root
+  commit; later commits are replayed onto it, see CLAUDE.md *Releasing*),
+  so the old history is not published.
 
 ## 1. Inventory: what each interface can do
 
@@ -354,3 +357,27 @@ except point 4:
    definitions in pyresample's area format, and `BucketResampler` replaces
    `coarsegrid`. satpy is not a dependency; an optional swath source can
    come later.
+
+## 5. Decisions after phase 8 (2026-11-22 – 2026-12-01)
+
+5. **Dependencies:** the download packages (`copernicusmarine`,
+   `earthaccess`, `pyhdf`) stay default dependencies but are imported
+   lazily, so a clean install (uv `exclude-dependencies`) works; a source
+   that needs a missing one raises `optional.missing(...)`.  tracmass
+   dropped scikit-learn.  keyring is not a dependency.
+6. **Geographic fields** on every source are cached methods: `lats()`,
+   `lons()`, `dx()`, `dy()`, `area()` (numpy, memory only) and
+   `landmask()`, `distance_from_land()` (DataArrays, memory and Zarr in
+   `geodir()`, checked against a grid fingerprint).  Land comes from the
+   source's own flags or NaNs where it has them (`land_from`), else GEBCO.
+7. **Longhurst:** provinces, biomes and basins on any source grid, cached
+   like `landmask`.  `version="2007"` (57 provinces, grid file, default) or
+   `"1995"` (54 polygons from VLIZ, SAERI mirror; warns).  No source for
+   the 2007 grid is known.
+8. **Releases and publishing:** 2.5.0, 2.5.1 (MIT license) and 2.5.2
+   (credentials guide and `seagrid credentials`) on PyPI; the version is
+   changed with `uv version`; the sdist is an explicit include list.  Docs
+   on GitHub Pages from `.github/workflows/docs.yml`.
+9. **Credentials:** documented per provider; `seagrid.download.credentials`
+   reports which accounts are set up without network access, and
+   `seagrid init` warns when one is missing.
