@@ -536,7 +536,7 @@ class Longhurst(HTTPSource):
     def _open_file(self, path: pathlib.Path, **xr_kwargs: Any) -> xr.Dataset:
         if self.version == "1995":
             warn_1995(stacklevel=4)
-        grid = self.grid()
+        grid = self.grid(full=True)
         regions = self.regions_on(grid)
         version = self.version
         ds = xr.Dataset(coords=grid.coords, attrs={"longhurst_version": version})

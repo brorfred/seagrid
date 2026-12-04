@@ -95,6 +95,112 @@ _PERIOD_START: frozenset[str] = frozenset({"8day", "monthly", "climatology"})
 #: The date used for static (time-invariant) products, whatever *dtm* is.
 STATIC_DTM = pd.Timestamp("1970-01-01")
 
+#: A bounding box ``(latmin, latmax, lonmin, lonmax)`` in degrees.
+BBox = tuple[float, float, float, float]
+_GLOBAL_BOX: BBox = (-90.0, 90.0, -180.0, 180.0)
+
+
+def check_bbox(value: Any) -> BBox | None:
+    """Validate a bounding box and return it as floats, or None if it is global.
+
+    Parameters
+    ----------
+    value : sequence of 4 floats or None
+        ``(latmin, latmax, lonmin, lonmax)`` in degrees, longitudes in
+        -180–180.
+
+    Returns
+    -------
+    tuple of float or None
+        None for None or the whole globe.
+
+    Raises
+    ------
+    ValueError
+        If the box does not have four values, a value is out of range, or
+        ``latmin > latmax`` or ``lonmin > lonmax``.  Boxes that cross the
+        dateline are not supported yet.
+
+    Examples
+    --------
+    >>> check_bbox((30, 60, -40, 0))
+    (30.0, 60.0, -40.0, 0.0)
+    >>> check_bbox((-90, 90, -180, 180)) is None
+    True
+    """
+    if value is None:
+        return None
+    try:
+        latmin, latmax, lonmin, lonmax = (float(v) for v in value)
+    except (TypeError, ValueError) as err:
+        raise ValueError(
+            f"a bounding box is (latmin, latmax, lonmin, lonmax), not {value!r}"
+        ) from err
+    if not -90 <= latmin <= latmax <= 90:
+        raise ValueError(
+            f"need -90 <= latmin <= latmax <= 90, got latmin={latmin:g}, "
+            f"latmax={latmax:g}"
+        )
+    if not -180 <= lonmin <= lonmax <= 180:
+        raise ValueError(
+            f"need -180 <= lonmin <= lonmax <= 180, got lonmin={lonmin:g}, "
+            f"lonmax={lonmax:g} (boxes across the dateline are not supported yet)"
+        )
+    box = (latmin, latmax, lonmin, lonmax)
+    return None if box == _GLOBAL_BOX else box
+
+
+def bbox_tag(box: BBox) -> str:
+    """Return the file-name tag of a bounding box, e.g. ``"N30-N60_W40-E0"``.
+
+    Parameters
+    ----------
+    box : (latmin, latmax, lonmin, lonmax)
+
+    Returns
+    -------
+    str
+        Hemisphere letters and degrees; a decimal point is written ``p``.
+
+    Examples
+    --------
+    >>> bbox_tag((30, 60, -40, 0))
+    'N30-N60_W40-E0'
+    >>> bbox_tag((-12.5, 5, 100.25, 120))
+    'S12p5-N5_E100p25-E120'
+    """
+
+    def deg(value: float, neg: str, pos: str) -> str:
+        return f"{neg if value < 0 else pos}{abs(value):g}".replace(".", "p")
+
+    latmin, latmax, lonmin, lonmax = box
+    return (
+        f"{deg(latmin, 'S', 'N')}-{deg(latmax, 'S', 'N')}_"
+        f"{deg(lonmin, 'W', 'E')}-{deg(lonmax, 'W', 'E')}"
+    )
+
+
+#: File extensions kept after the box tag (``x.nc.zarr`` -> ``x_<tag>.nc.zarr``).
+_DATA_SUFFIXES = frozenset(
+    {".nc", ".nc4", ".zarr", ".hdf", ".h5", ".he5", ".gz", ".bz2", ".zip", ".tif"}
+)
+
+
+def _with_tag(name: str, tag: str) -> str:
+    """Insert ``_<tag>`` before the data extensions of the file name in *name*.
+
+    Examples
+    --------
+    >>> _with_tag("2010/a.b_20100601.nc.zarr", "N30-N60_W40-E0")
+    '2010/a.b_20100601_N30-N60_W40-E0.nc.zarr'
+    """
+    path = pathlib.PurePosixPath(name)
+    stem, ext = path.name, ""
+    while pathlib.PurePosixPath(stem).suffix.lower() in _DATA_SUFFIXES:
+        suffix = pathlib.PurePosixPath(stem).suffix
+        stem, ext = stem[: -len(suffix)], suffix + ext
+    return str(path.with_name(f"{stem}_{tag}{ext}"))
+
 
 # -- helpers for _postprocess hooks ----------------------------------------------
 
@@ -173,7 +279,9 @@ def snap_to_grid(ds: xr.Dataset, grid: grids.Grid, atol: float = 1e-3) -> xr.Dat
     Files often store coordinates in float32, or with small rounding errors.
     If *ds* has the shape of *grid* and its coordinates agree within *atol*,
     they are replaced by the grid's; if the shape matches but they disagree,
-    a warning is issued and *ds* is returned unchanged.
+    a warning is issued and *ds* is returned unchanged.  A *ds* that covers
+    a box of a rectilinear *grid* (a downloaded subset) is snapped to the
+    matching part of the grid.
 
     Parameters
     ----------
@@ -187,6 +295,10 @@ def snap_to_grid(ds: xr.Dataset, grid: grids.Grid, atol: float = 1e-3) -> xr.Dat
     xarray.Dataset
     """
     if ds.sizes.get("lat") != grid.shape[0] or ds.sizes.get("lon") != grid.shape[1]:
+        part = _matching_part(ds, grid, atol)
+        if part is not None:
+            ds = ds.assign_coords(lat=part.lat, lon=part.lon)
+            add_history(ds, f"lat/lon snapped to the exact grid {grid.name}")
         return ds
     if np.allclose(ds["lat"], grid.lat, atol=atol) and np.allclose(
         ds["lon"], grid.lon, atol=atol
@@ -199,6 +311,27 @@ def snap_to_grid(ds: xr.Dataset, grid: grids.Grid, atol: float = 1e-3) -> xr.Dat
             stacklevel=3,
         )
     return ds
+
+
+def _matching_part(ds: xr.Dataset, grid: grids.Grid, atol: float) -> grids.Grid | None:
+    """Return the box of rectilinear *grid* whose coordinates are *ds*'s, or None."""
+    if not grid.is_rectilinear or "lat" not in ds.dims or "lon" not in ds.dims:
+        return None
+    lat = np.asarray(ds["lat"], dtype=float)
+    lon = np.asarray(ds["lon"], dtype=float)
+    glat = np.asarray(grid.lat, dtype=float)
+    glon = np.asarray(grid.lon, dtype=float)
+    if lat.size == 0 or lon.size == 0 or lat.size > glat.size or lon.size > glon.size:
+        return None
+    j0 = int(np.argmin(np.abs(glat - lat[0])))
+    i0 = int(np.argmin(np.abs(glon - lon[0])))
+    jj = slice(j0, j0 + lat.size)
+    ii = slice(i0, i0 + lon.size)
+    if glat[jj].size != lat.size or glon[ii].size != lon.size:
+        return None
+    if np.allclose(lat, glat[jj], atol=atol) and np.allclose(lon, glon[ii], atol=atol):
+        return grid.isel(jj, ii)
+    return None
 
 
 def lon_to_180(ds: xr.Dataset, lon: str = "lon") -> xr.Dataset:
@@ -350,6 +483,9 @@ class DataSource:
     #: ``"nan"`` (cells where a model's surface field is missing; models have
     #: no clouds, so only land is missing).
     land_from: ClassVar[str] = "gebco"
+    #: Whether :attr:`bbox` applies.  False for the ocean models read by
+    #: tracmass, which keep the whole model grid (global ``i``/``j``).
+    supports_bbox: ClassVar[bool] = True
     #: 2.x settings sections of this source (e.g. ``"cmems-globgc"``), read
     #: for credentials only, so existing ``.secrets.toml`` files keep working.
     legacy_sections: ClassVar[tuple[str, ...]] = ()
@@ -391,9 +527,125 @@ class DataSource:
         self._variants: tuple[str, ...] = tuple(variants)
         self.settings: Mapping[str, Any] = types.MappingProxyType(st)
         self._grids: dict[str | None, grids.Grid] = {}
+        self._box_grids: dict[tuple[str | None, BBox], grids.Grid] = {}
         #: Geographic fields computed so far (lats, landmask, ...), by
-        #: ``(field, resolution)``; see :meth:`clear_cache`.
+        #: ``(field, tag)``; see :meth:`clear_cache`.
         self._cache: dict[tuple[str, str | None], Any] = {}
+        self._bbox: BBox | None = None
+        self._subset_noted = False
+        if self.supports_bbox:
+            self.bbox = (
+                st.get("latmin", -90),
+                st.get("latmax", 90),
+                st.get("lonmin", -180),
+                st.get("lonmax", 180),
+            )
+
+    # -- bounding box --------------------------------------------------------------
+
+    @property
+    def bbox(self) -> BBox | None:
+        """The bounding box ``(latmin, latmax, lonmin, lonmax)``, or None.
+
+        Set from the ``latmin``, ``latmax``, ``lonmin`` and ``lonmax``
+        settings (or keywords of :func:`seagrid.get_source`), and can be
+        changed later.  When set, :meth:`open_dataset` returns only the
+        cells inside it, :meth:`grid` and the geographic fields (:meth:`lats`,
+        :meth:`landmask`, :meth:`longhurst_provinces`, ...) cover only the
+        box, and with the ``subset_download`` setting the servers that can
+        cut out a region send only the box.  None (or the whole globe) means
+        no box.  Sources read by tracmass (:attr:`supports_bbox` False)
+        ignore the settings and are always global.
+
+        Raises
+        ------
+        ValueError
+            When set to an invalid box (see :func:`check_bbox`), or set on a
+            source that does not support boxes.
+
+        Examples
+        --------
+        >>> import seagrid
+        >>> src = seagrid.get_source("ostia", latmin=30, latmax=60,
+        ...                          lonmin=-40, lonmax=0)
+        >>> src.bbox
+        (30.0, 60.0, -40.0, 0.0)
+        >>> src.bbox = None
+        """
+        return self._bbox
+
+    @bbox.setter
+    def bbox(self, value: Any) -> None:
+        box = check_bbox(value)
+        if box is not None and not self.supports_bbox:
+            raise ValueError(
+                f"{self.name} keeps the whole model grid; cut out a region "
+                "after opening instead"
+            )
+        self._bbox = box
+
+    def _box_tag(self) -> str | None:
+        """Return the file-name tag of :attr:`bbox`, or None without a box."""
+        return bbox_tag(self._bbox) if self._bbox is not None else None
+
+    def _bbox_bounds(
+        self,
+    ) -> tuple[tuple[float, float] | None, tuple[float, float] | None]:
+        """Return ``(lat_bounds, lon_bounds)`` of :attr:`bbox`."""
+        if self._bbox is None:
+            return None, None
+        latmin, latmax, lonmin, lonmax = self._bbox
+        return (latmin, latmax), (lonmin, lonmax)
+
+    def _can_subset_download(self, timetype: str) -> bool:
+        """Return True if the server can send only a region (hook).
+
+        Default False.  Sources that return True pass the region from
+        :meth:`_download_bounds` to their back end in :meth:`_fetch`.
+        """
+        return False
+
+    def _subset_download(self, timetype: str) -> bool:
+        """Return True if files of *timetype* are downloaded as :attr:`bbox` only."""
+        if self._bbox is None or not self.settings.get("subset_download", False):
+            return False
+        if self._is_native(timetype) and self._can_subset_download(timetype):
+            return True
+        if not self._subset_noted:
+            log.info(
+                "%s: the server cannot send a region; downloading whole files "
+                "and cutting out the box when opening",
+                self.name,
+            )
+            self._subset_noted = True
+        return False
+
+    def _download_bounds(
+        self, resolution: str | None
+    ) -> tuple[tuple[float, float], tuple[float, float]]:
+        """Return the region to request from the server for :attr:`bbox`.
+
+        The box is widened to the edges of the grid cells inside it (by a
+        quarter of a cell), so the server sends the same cells that cutting
+        a whole file gives.
+        """
+        full = self.grid(resolution, full=True)
+        box = self.grid(resolution)
+        lat = np.asarray(box.lat, dtype=float)
+        lon = np.asarray(box.lon, dtype=float)
+
+        def pad(centres: Any) -> float:
+            steps = np.abs(np.diff(np.unique(np.asarray(centres, dtype=float))))
+            return 0.25 * float(steps.min()) if steps.size else 1e-3
+
+        if full.is_rectilinear:
+            pad_lat, pad_lon = pad(full.lat), pad(full.lon)
+        else:
+            pad_lat = pad_lon = 1e-3
+        return (
+            (float(np.nanmin(lat)) - pad_lat, float(np.nanmax(lat)) + pad_lat),
+            (float(np.nanmin(lon)) - pad_lon, float(np.nanmax(lon)) + pad_lon),
+        )
 
     def _legacy_credentials(self) -> dict[str, Any]:
         """Return credential keys found only in :attr:`legacy_sections`."""
@@ -486,14 +738,16 @@ class DataSource:
             "timetypes": self.timetypes,
             "resolutions": self.resolutions,
             "time_range": span,
+            "bbox": self.bbox,
             "doi": self.settings.get("doi") or self.settings.get("ref-doi"),
             "url": self.settings.get("ref-url"),
         }
 
     def __repr__(self) -> str:
         variant = f", variant={self.variant!r}" if self.variant else ""
+        box = f", bbox={self._box_tag()}" if self._bbox is not None else ""
         title = self.title or type(self).__name__
-        return f"<seagrid source {self.name!r}{variant}: {title}>"
+        return f"<seagrid source {self.name!r}{variant}{box}: {title}>"
 
     # -- argument handling -----------------------------------------------------------
 
@@ -674,7 +928,7 @@ class DataSource:
         ts = self._dtm(dtm, tt)
         if not self._is_native(tt):
             return self._derived_path(ts, dv, tt, res).name
-        return self._filename(ts, dv, tt, res)
+        return pathlib.PurePosixPath(self._native_relpath(ts, dv, tt, res)).name
 
     def local_path(
         self,
@@ -696,7 +950,7 @@ class DataSource:
         ts = self._dtm(dtm, tt)
         if not self._is_native(tt):
             return self._derived_path(ts, dv, tt, res)
-        return self.datadir(tt, res) / self._relpath(ts, dv, tt, res)
+        return self.datadir(tt, res) / self._native_relpath(ts, dv, tt, res)
 
     def remote_url(
         self,
@@ -732,6 +986,8 @@ class DataSource:
     def inventory_db(self) -> pathlib.Path:
         """The SQLite inventory of downloaded files (see :mod:`seagrid.inventory`)."""
         name = self.name + (f"_{self.variant}" if self.variant else "")
+        if self._subset_download(self.default_timetype):
+            name += f"_{self._box_tag()}"
         return self.datadir() / f"{name}_inventory.sqlite"
 
     def download(
@@ -779,7 +1035,7 @@ class DataSource:
         ts = self._dtm(dtm, tt)
         if not self._is_native(tt):
             return self._build_derived(ts, dv, tt, res, force=force)
-        dest = self.datadir(tt, res) / self._relpath(ts, dv, tt, res)
+        dest = self.datadir(tt, res) / self._native_relpath(ts, dv, tt, res)
         check_var = self._cache_var(dv) if self.one_var_per_file else None
         if cache.cached(dest, check_var, force=force, label=self.name):
             return dest
@@ -957,8 +1213,10 @@ class DataSource:
         force : bool, optional
             Download again even if cached.  Default False.
         lat_bounds, lon_bounds : (float, float), optional
-            Bounding box.  Default: the ``latmin``/``latmax``/``lonmin``/
-            ``lonmax`` settings (global unless configured).
+            Cut out this box for this call only.  Default: :attr:`bbox`
+            (the ``latmin``/``latmax``/``lonmin``/``lonmax`` settings, global
+            unless configured).  When the source downloads only its box
+            (``subset_download``), a call box can only make it smaller.
         **xr_kwargs
             Passed to :func:`xarray.open_dataset`.
 
@@ -1086,17 +1344,21 @@ class DataSource:
 
     # -- grid ----------------------------------------------------------------------
 
-    def grid(self, resolution: str | None = None) -> grids.Grid:
+    def grid(self, resolution: str | None = None, *, full: bool = False) -> grids.Grid:
         """Return the horizontal grid of the source.
 
         The grid comes from the ``grid`` setting (a grid name, a regular
         grid or a pyresample area, optionally per resolution, see
-        :func:`seagrid.grids.from_settings`), or from :meth:`_grid`.
+        :func:`seagrid.grids.from_settings`), or from :meth:`_grid`.  With a
+        :attr:`bbox` it is the part of that grid inside the box, the grid
+        of what :meth:`open_dataset` returns.
 
         Parameters
         ----------
         resolution : str, optional
             Default :attr:`default_resolution`.
+        full : bool, optional
+            Return the whole grid, ignoring :attr:`bbox`.  Default False.
 
         Returns
         -------
@@ -1113,7 +1375,33 @@ class DataSource:
             if grid.name is None or grid.name.startswith("regular_"):
                 grid.name = f"{self.name}_{res}" if res else self.name
             self._grids[res] = grid
-        return self._grids[res]
+        whole = self._grids[res]
+        if full or self._bbox is None:
+            return whole
+        key = (res, self._bbox)
+        if key not in self._box_grids:
+            try:
+                sub = whole.subset(*self._bbox_bounds())
+            except ValueError as err:
+                raise ValueError(
+                    f"{self.name}: the box {self._box_tag()} must hold at least "
+                    f"2 x 2 cells of the grid {whole.name}"
+                ) from err
+            sub.name = f"{whole.name}_{self._box_tag()}"
+            self._box_grids[key] = sub
+        return self._box_grids[key]
+
+    def _tag(self, *parts: str | None) -> str | None:
+        """Join the non-empty *parts* and the box tag with ``_`` (None if empty)."""
+        return "_".join(p for p in (*parts, self._box_tag()) if p) or None
+
+    def _cut_to_box(self, field: xr.DataArray, resolution: str | None) -> xr.DataArray:
+        """Return the part of a field of the whole grid inside :attr:`bbox`."""
+        if self._bbox is None:
+            return field
+        j, i = self.grid(resolution, full=True).bbox_slices(*self._bbox_bounds())
+        jdim, idim = self.grid(resolution, full=True).dims
+        return field.isel({jdim: j, idim: i})
 
     def setup_grid(self, resolution: str | None = None, **kwargs: Any) -> grids.Grid:
         """Return :meth:`grid`; the 2.x name, used by :class:`seagrid.match.Match`."""
@@ -1126,7 +1414,7 @@ class DataSource:
     ) -> NDArray[np.float64]:
         """Return a coordinate or metric of :meth:`grid`, cached in :attr:`_cache`."""
         _, _, res = self._args(None, None, resolution)
-        key = (name, res)
+        key = (name, self._tag(res))
         if cache and key in self._cache:
             return self._cache[key]
         grid = self.grid(res)
@@ -1226,7 +1514,9 @@ class DataSource:
 
         A stored field is used only if it was built on the same grid (the
         ``seagrid_grid`` attribute is a hash of the grid's coordinates).
+        The tag of :attr:`bbox` is added to *tag*.
         """
+        tag = self._tag(tag)
         key = (name, tag)
         if use_cache and key in self._cache:
             return self._cache[key]
@@ -1328,6 +1618,16 @@ class DataSource:
         landmask, seagrid.geospatial.distance_to_mask
         """
         _, _, res = self._args(None, None, resolution)
+        if self._bbox is not None:
+            # Land just outside the box counts too: cut the whole-grid field.
+            key = ("distance_from_land", self._tag(res))
+            if cache and key in self._cache:
+                return self._cache[key]
+            whole = self._unboxed().distance_from_land(res, cache=cache)
+            out = self._cut_to_box(whole, res)
+            if cache:
+                self._cache[key] = out
+            return out
         grid = self.grid(res)
 
         def build() -> xr.DataArray:
@@ -1347,6 +1647,7 @@ class DataSource:
         """
         self._cache.clear()
         self._grids.clear()
+        self._box_grids.clear()
         if disk and self.geodir().exists():
             import shutil
 
@@ -1400,6 +1701,18 @@ class DataSource:
         if ver == "1995":
             longhurst.warn_1995()
         _, _, res = self._args(None, None, resolution)
+        if self._bbox is not None:
+            # Filling looks for the nearest province, also outside the box.
+            key = ("longhurst_provinces", self._tag(res, ver, str(fill)))
+            if cache and key in self._cache:
+                return self._cache[key]
+            whole = self._unboxed().longhurst_provinces(
+                res, version=ver, fill=fill, cache=cache
+            )
+            out = self._cut_to_box(whole, res)
+            if cache:
+                self._cache[key] = out
+            return out
         grid = self.grid(res)
         # The version is always in the name, so a field stored before versions
         # existed (or of the other version) is never reused.
@@ -1444,7 +1757,7 @@ class DataSource:
 
         ver = longhurst.check_version(version)
         _, _, res = self._args(None, None, resolution)
-        key = (f"longhurst_{kind}s", f"{res}_{ver}_{fill}")
+        key = (f"longhurst_{kind}s", self._tag(res, ver, str(fill)))
         if cache and key in self._cache:
             if ver == "1995":
                 longhurst.warn_1995(stacklevel=4)
@@ -1702,6 +2015,19 @@ class DataSource:
         """
         return self._filename(dtm, data_var, timetype, resolution)
 
+    def _native_relpath(
+        self,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+    ) -> str:
+        """Return :meth:`_relpath`, tagged with the box if only the box is fetched."""
+        rel = self._relpath(dtm, data_var, timetype, resolution)
+        if self._subset_download(timetype):
+            rel = _with_tag(rel, str(self._box_tag()))
+        return rel
+
     def _vars_in_file(self, data_var: str | None) -> list[str | None]:
         """Return the variables recorded in the inventory for *data_var*'s file.
 
@@ -1774,7 +2100,20 @@ class DataSource:
     def _grid(self, resolution: str | None) -> grids.Grid:
         """Return the grid when there is no ``grid`` setting: read it from a file."""
         start, _ = self.time_range()
-        return grids.from_dataset(self.open_dataset(start, resolution=resolution))
+        whole = self._unboxed()
+        return grids.from_dataset(whole.open_dataset(start, resolution=resolution))
+
+    def _unboxed(self) -> DataSource:
+        """Return a shallow copy of this source without a box.
+
+        It shares the grids and the memory cache (whose keys include the box
+        tag), so fields of the whole grid are computed once.
+        """
+        import copy
+
+        other = copy.copy(self)
+        other._bbox = None
+        return other
 
     # -- internals -----------------------------------------------------------------
 
@@ -1793,13 +2132,15 @@ class DataSource:
         lat_bounds: tuple[float, float] | None,
         lon_bounds: tuple[float, float] | None,
     ) -> tuple[tuple[float, float] | None, tuple[float, float] | None]:
-        st = self.settings
+        box_lat, box_lon = self._bbox_bounds()
         if lat_bounds is None:
-            lat = (float(st.get("latmin", -90)), float(st.get("latmax", 90)))
-            lat_bounds = None if lat == (-90.0, 90.0) else lat
+            lat_bounds = box_lat
         if lon_bounds is None:
-            lon = (float(st.get("lonmin", -180)), float(st.get("lonmax", 180)))
-            lon_bounds = None if lon == (-180.0, 180.0) else lon
+            lon_bounds = box_lon
+        if lat_bounds is not None and tuple(map(float, lat_bounds)) == (-90.0, 90.0):
+            lat_bounds = None
+        if lon_bounds is not None and tuple(map(float, lon_bounds)) == (-180.0, 180.0):
+            lon_bounds = None
         return lat_bounds, lon_bounds
 
     def _subset(
@@ -1831,6 +2172,7 @@ class DataSource:
             resolution,
             timetype,
             f"{start:%Y%m%d}",
+            self._box_tag(),
         ]
         name = "_".join(p for p in parts if p)
         return self.datadir(timetype, resolution) / "derived" / f"{name}.nc"
@@ -1893,8 +2235,6 @@ class DataSource:
                     data_var,
                     timetype=base,
                     resolution=resolution,
-                    lat_bounds=(-90, 90),
-                    lon_bounds=(-180, 180),
                 )
             except (DownloadError, FileNotFoundError, OSError) as err:
                 log.debug("%s %s: %s", self.name, step.date(), err)

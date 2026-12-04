@@ -38,7 +38,7 @@ class GHRSSTL4(EarthdataSource, register=False):
             ds, dtm=dtm, data_var=data_var, timetype=timetype, resolution=resolution
         )
         ds = kelvin_to_celsius(ds, "sst")
-        return snap_to_grid(ds, self.grid(resolution))
+        return snap_to_grid(ds, self.grid(resolution, full=True))
 
 
 class AVHRR(GHRSSTL4):

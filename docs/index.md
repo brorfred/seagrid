@@ -9,6 +9,9 @@ from seagrid import ostia
 
 ds = ostia.open_dataset("2010-06-01")   # downloads the file on first use
 ds.sst.sel(lat=slice(30, 60), lon=slice(-40, 0)).plot()
+
+ostia.bbox = (30, 60, -40, 0)           # or set latmin, ... once per project
+ostia.open_dataset("2010-06-01")        # only the box from now on
 ```
 
 ::::{grid} 1 2 2 2
@@ -30,6 +33,19 @@ Where the settings files live, and every key they can hold.
 :link: sources/index
 :link-type: doc
 The products seagrid can read, their time ranges and variables.
+:::
+
+:::{grid-item-card} Regions
+:link: user_guide/regions
+:link-type: doc
+One bounding box for a project: every source returns, and where it can
+downloads, only that region.
+:::
+
+:::{grid-item-card} User guide
+:link: user_guide/index
+:link-type: doc
+Grids, time types, downloads, resampling, matching and climatologies.
 :::
 
 :::{grid-item-card} API reference

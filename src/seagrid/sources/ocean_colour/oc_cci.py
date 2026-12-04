@@ -112,6 +112,9 @@ class OCCCI(OpendapSource):
         remote = opendap.open_remote(
             url, engine=str(self.settings.get("opendap_engine", "netcdf4"))
         )
+        bounds = self._fetch_bounds(timetype, resolution)
+        if bounds is not None:
+            remote = remote.isel(opendap.bbox_isel(remote, *bounds))
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", message=".*Consolidated metadata.*")
             remote[[data_var]].to_zarr(dest, mode="a")

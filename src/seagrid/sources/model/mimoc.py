@@ -67,4 +67,4 @@ class MIMOC(HTTPSource):
         for var, unit in units.items():
             if var in ds:
                 ds[var].attrs.setdefault("units", unit)
-        return snap_to_grid(ds, self.grid(resolution))
+        return snap_to_grid(ds, self.grid(resolution, full=True))

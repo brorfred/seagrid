@@ -7,8 +7,9 @@ SMOC, CMEMS BGC, GLORYS12 reanalysis, MIMOC), static fields (GEBCO, Longhurst)
 and primary production products (VGPM, Eppley, CbPM, CAFE, S05, PSM).
 
 The **2.5 refactoring** (phases 1–8) is done and released (2.5.0 on
-2026-11-30, then 2.5.1 and 2.5.2 on PyPI). Work continues on branch `2_5`,
-which is fast-forwarded into `master`. The plan, inventory and decisions are
+2026-11-30, then 2.5.1 and 2.5.2 on PyPI); 2.6.0 (2026-12-04) added
+bounding boxes. Work continues on branch `devel` (it replaced `2_5`), which
+is fast-forwarded into `master`. The plan, inventory and decisions are
 in `docs/dev/refactor_2_5.md`. Read it before changing package structure,
 and keep it and this file updated when a decision changes. The decisions in
 this file are binding; change them only after asking the user.
@@ -54,6 +55,8 @@ importable, and must not be collected by pytest (`testpaths = ["tests"]`).
 
 ## Shell and git safety
 
+- Open work that is not part of the current task goes in `TODO.md` at the
+  repository root (not published: it is outside the sdist include list).
 - **Never use `sed -i`.** On this machine it can silently zero a file when
   the pattern does not match. Use the Edit/Write tools or an inline
   `uv run python - <<'EOF' ... EOF` script.
@@ -178,7 +181,8 @@ override hooks, not the public methods.
 | `open_dataset(dtm=None, data_var=None, timetype=..., resolution=..., **xr_kwargs)` | open, download first if needed; `dtm=None` is the *first* available date (stable, so it stays cached) |
 | `open_dataarray(dtm, data_var, ...)` | one variable |
 | `open_mfdataset(start, end, ...)` | time series as one Dataset |
-| `grid(resolution=...)` | the source's `seagrid.grids.Grid` |
+| `grid(resolution=..., full=False)` | the source's `seagrid.grids.Grid` (the part in `bbox`; `full=True` the whole grid) |
+| `bbox` | bounding box `(latmin, latmax, lonmin, lonmax)` or None; see *Bounding boxes* |
 | `downloaded(...)` | inventory of cached files |
 | `check_remote(dtm, ...)` | is this date reachable on the server (used by the full tests) |
 | `regrid(grid, dtm, data_var, method=..., stat=...)` | one time step on another grid (`seagrid.resample.regrid`) |
@@ -206,6 +210,35 @@ staggered C-grid coordinates) that tracmass expects, add `grid_definition`,
 their output must stay identical to what tracmass reads (cache layout and
 file names included). Hooks receive the *start* of the period for `8day`, `monthly`
 and `climatology`; `static` sources ignore `dtm`.
+
+### Bounding boxes
+
+Decided 2026-12-04 (`docs/dev/refactor_2_5.md`, decision 10):
+
+- Every source has `bbox`, `(latmin, latmax, lonmin, lonmax)` or None, from
+  the `latmin`/`latmax`/`lonmin`/`lonmax` settings (`[default]` for a
+  project, or the source's section), keyword overrides, or assignment
+  (`src.bbox = ...`, validated by `check_bbox`).  The whole globe is None.
+  These names, not `lat1`/`lon1`.
+- With a box the source behaves as if its grid were the box: `open_dataset`
+  (cut in `_subset` after `_postprocess`), `grid()` (`grid(full=True)` is
+  the whole grid; `_postprocess` hooks and `snap_to_grid` use the whole
+  grid), `lats()` & co., `landmask()` (built on the box),
+  `distance_from_land()` and Longhurst (cut from the whole-grid field, via
+  `_unboxed()`, so neighbours outside the box count), derived means,
+  `match` (positions outside are unmatched) and `climatology`.  Cache keys
+  and store names get the box tag (`_tag()`, `bbox_tag`: `N30-N60_W40-E0`).
+- `subset_download = true` asks the server for the box only, where the
+  family can (`_can_subset_download`: Copernicus `method = "subset"`,
+  `OpendapSource`); the region requested is `_download_bounds()` (the cells
+  of the box, widened by a quarter cell).  Only such files, and derived
+  files of a boxed source, have the box tag in their names; the inventory
+  database too.  Other sources download whole files (logged once).
+- `ModelSource` (`glorys`, `ecco2`, `scrippsgog`) has `supports_bbox =
+  False`: it ignores the settings and refuses `bbox`; tracmass needs global
+  `i`/`j` and cuts regions itself.
+- Boxes across the dateline (`lonmin > lonmax`) raise `ValueError`; they
+  are on `TODO.md`.
 
 ### Geographic fields and Longhurst provinces
 
@@ -470,7 +503,7 @@ The steps are in `docs/development/index.md` (*Releasing*): `uv version
 asked; PyPI versions cannot be replaced.
 
 Remotes: `origin` (njord.git) gets the local history as is:
-`git push origin 2_5 master vX.Y.Z`.
+`git push origin devel master vX.Y.Z`.
 
 `github` (public, github.com/brorfred/seagrid) has a **separate history**
 that starts from a fresh root commit. **Never push local commits, branches
@@ -488,7 +521,7 @@ for c in $(git rev-list --reverse "${base}..HEAD"); do
   parent=$(git log -1 --format=%B "$c" | git commit-tree "${c}^{tree}" -p "$parent")
 done
 git tag -a gh-tmp -m "seagrid X.Y.Z" "$parent"
-git push github "${parent}:refs/heads/master" "${parent}:refs/heads/2_5" \
+git push github "${parent}:refs/heads/master" "${parent}:refs/heads/devel" \
   "refs/tags/gh-tmp:refs/tags/vX.Y.Z"
 git tag -d gh-tmp
 ```

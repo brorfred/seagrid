@@ -69,7 +69,7 @@ def open_dataset(
     -------
     xarray.Dataset
     """
-    ds = source().open_dataset(dtm, data_var, **kwargs)
+    ds = source.default().open_dataset(dtm, data_var, **kwargs)
     return a_to_c_grid(ds) if c_grid else ds
 
 
@@ -91,7 +91,7 @@ def grid_definition(dask: bool = True, force: bool = False) -> xr.Dataset:
         ``lat`` coordinates.  The cache is ``trm_smoc_grid_def.zarr`` in the
         SMOC data directory.
     """
-    gridfile = source().datadir() / "trm_smoc_grid_def.zarr"
+    gridfile = source.default().datadir() / "trm_smoc_grid_def.zarr"
     if force or not gridfile.is_dir():
         gridfile.parent.mkdir(parents=True, exist_ok=True)
         dlon = np.deg2rad(360.0 / 4320)

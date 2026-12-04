@@ -95,7 +95,7 @@ def _as_source(data_source: Any) -> Any:
         return get_source(data_source)
     source = getattr(data_source, "source", None)
     if callable(source) and not hasattr(data_source, "setup_grid"):
-        obj = source()
+        obj = getattr(source, "default", source)()
         if isinstance(obj, DataSource):
             return obj
     return None
@@ -208,6 +208,16 @@ class Match:
         ivec, jvec, dist = ll2ij(
             self.grid, lonvec, latvec, nei=nei, max_distance=self.max_distance
         )
+        box = getattr(self.source, "bbox", None)
+        if box is not None:
+            # The source returns only its box: positions outside are unmatched.
+            lon = (np.ravel(np.asarray(lonvec, dtype=float)) + 180.0) % 360.0 - 180.0
+            lat = np.ravel(np.asarray(latvec, dtype=float))
+            outside = ~(
+                (lat >= box[0]) & (lat <= box[1]) & (lon >= box[2]) & (lon <= box[3])
+            )
+            ivec[outside] = -1
+            jvec[outside] = -1
         if nei > 1 and not all_nei:
             ivec, jvec, dist = ivec[:, -1], jvec[:, -1], dist[:, -1]
         if keep_ij:

@@ -100,6 +100,9 @@ leave them out; see the
 - **Geographic fields** on every source's grid, cached in memory and on
   disk: `lats()`, `lons()`, `area()`, `landmask()`, `distance_from_land()`,
   and the Longhurst provinces, biomes and basins (`longhurst_provinces()`).
+- **Regions.** Give a project one bounding box, and every source returns
+  only that box; where the server allows it, only the box is downloaded
+  (see *Working on one region* below).
 - **A command-line tool** for downloads and checks:
 
   ```bash
@@ -107,6 +110,52 @@ leave them out; see the
   seagrid downloaded ostia               # which dates are cached
   seagrid check modis_a 2023-06-01       # is the date on the server?
   ```
+
+### Working on one region
+
+Most projects study one region. Set a bounding box once in the project's
+settings file, for example `./seagrid.toml` in the directory you work in:
+
+```toml
+[default]
+latmin = 30
+latmax = 60
+lonmin = -40
+lonmax = 0
+subset_download = true   # download only the box where the server can
+```
+
+Every source now covers only the box:
+
+```python
+from seagrid import ostia
+
+ostia.bbox                              # (30.0, 60.0, -40.0, 0.0)
+sst = ostia.open_dataset("2010-06-01")  # lat 30 to 60, lon -40 to 0
+ostia.grid(), ostia.landmask()          # the grid and land mask of the box
+```
+
+The grid, the geographic fields (`lats()`, `area()`, `landmask()`,
+`distance_from_land()`, the Longhurst provinces), monthly means,
+`match` and `climatology` all follow the box. A box can also be given to
+one source object, and changed later:
+
+```python
+import seagrid
+
+nwa = seagrid.get_source("ostia", latmin=30, latmax=60, lonmin=-40, lonmax=0)
+nwa.bbox = (35, 50, -30, -10)           # (latmin, latmax, lonmin, lonmax)
+nwa.bbox = None                         # the whole globe again
+```
+
+With `subset_download = true`, Copernicus Marine subsets (`glorys_phy`)
+and OPeNDAP sources (`oc_cci`) download only the box, into files with the
+box in their names (`glorys12_my_201006_N30-N60_W40-E0.zarr`). Other
+sources download whole files and cut out the box when they are opened.
+The ocean models read by tracmass (`glorys`, `ecco2`, `scrippsgog`) always
+cover their whole grid. Boxes across the dateline are not supported yet.
+The [regions guide](https://brorfred.github.io/seagrid/user_guide/regions.html)
+has the details.
 
 ## Configuration
 
@@ -149,6 +198,22 @@ Where one source keeps its files. Set it in that source's section.
 [ostia]
 datadir = "/scratch/ostia"
 ```
+
+#### latmin / latmax / lonmin / lonmax
+
+Type: `Number`
+Default: `-90`, `90`, `-180`, `180` (the whole globe)
+
+Bounding box of every source, in degrees with longitudes from -180 to
+180. Set it in `[default]` for a project, or in one source's section.
+
+#### subset_download
+
+Type: `Boolean`
+Default: `false`
+
+Download only the bounding box from servers that can cut out a region
+(Copernicus Marine subsets, OPeNDAP).
 
 #### progress
 

@@ -35,5 +35,5 @@ def remotedir(dtm: DatetimeLike) -> str:
     -------
     str
     """
-    template = str(source().settings["remotedir"])
+    template = str(source.default().settings["remotedir"])
     return template.format(**date_fields(pd.Timestamp(dtm)))

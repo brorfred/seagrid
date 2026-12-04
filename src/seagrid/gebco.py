@@ -144,7 +144,7 @@ def point_elevation() -> xr.DataArray:
         Dimensions ``(month, lat, lon)``.
     """
     grid = cbiomes_halfdeg()
-    elev = source().open_dataset()["elevation"]
+    elev = source.default().open_dataset()["elevation"]
     elev = elev.sel(lat=grid.lat, lon=grid.lon, method="nearest")
     return monthly_dataarray(np.asarray(elev))
 
@@ -160,7 +160,7 @@ def cbiomes() -> xr.DataArray:
     xarray.DataArray
         Dimensions ``(month, lat, lon)``.
     """
-    elev = source().open_dataset()["elevation"].coarsen(lat=10, lon=10)
+    elev = source.default().open_dataset()["elevation"].coarsen(lat=10, lon=10)
     elev = elev.median()  # type: ignore[attr-defined]  # generated method
     binned = regrid(elev, cbiomes_halfdeg(), fill=True)
     return monthly_dataarray(np.asarray(binned))

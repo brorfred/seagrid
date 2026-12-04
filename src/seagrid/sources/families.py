@@ -281,11 +281,16 @@ class CopernicusSource(DataSource, register=False):
         progress = bool(self.settings.get("progress", False))
         if self.settings.get("method", "files") == "subset":
             depth = self.settings.get("depth_bounds")
+            lat_bounds = lon_bounds = None
+            if self._subset_download(timetype):
+                lat_bounds, lon_bounds = self._download_bounds(resolution)
             return download.copernicus.subset(
                 dataset_id,
                 dest,
                 variables=list(self.data_vars) or None,
                 start=dtm,
+                lat_bounds=lat_bounds,
+                lon_bounds=lon_bounds,
                 depth_bounds=tuple(depth) if depth else None,
                 dataset_version=version,
                 coordinates_selection_method=str(
@@ -322,6 +327,10 @@ class CopernicusSource(DataSource, register=False):
                 )
         return dest
 
+    def _can_subset_download(self, timetype: str) -> bool:
+        """Only ``method = "subset"`` can ask the server for a region."""
+        return self.settings.get("method", "files") == "subset"
+
     def _remote_exists(
         self,
         dtm: pd.Timestamp,
@@ -344,8 +353,20 @@ class OpendapSource(DataSource, register=False):
     """Datasets read over OPeNDAP and cached locally as netCDF or Zarr.
 
     Subclasses implement :meth:`_remote_url`.  Settings: ``opendap_engine``
-    (``"netcdf4"``, the default, or ``"pydap"``).
+    (``"netcdf4"``, the default, or ``"pydap"``).  With ``subset_download``
+    only the cells inside :attr:`~DataSource.bbox` are fetched.
     """
+
+    def _can_subset_download(self, timetype: str) -> bool:
+        return True
+
+    def _fetch_bounds(
+        self, timetype: str, resolution: str | None
+    ) -> tuple[tuple[float, float], tuple[float, float]] | None:
+        """Return ``(lat_bounds, lon_bounds)`` to fetch, or None for everything."""
+        if not self._subset_download(timetype):
+            return None
+        return self._download_bounds(resolution)
 
     def _fetch(
         self,
@@ -355,12 +376,15 @@ class OpendapSource(DataSource, register=False):
         resolution: str | None,
         dest: pathlib.Path,
     ) -> pathlib.Path:
+        bounds = self._fetch_bounds(timetype, resolution)
         result = opendap.retrieve(
             self._remote_url(dtm, data_var, timetype, resolution),
             dest,
             variables=[data_var] if data_var else None,
             engine=str(self.settings.get("opendap_engine", "netcdf4")),
             force=True,
+            lat_bounds=bounds[0] if bounds else None,
+            lon_bounds=bounds[1] if bounds else None,
         )
         assert isinstance(result, pathlib.Path)
         return result

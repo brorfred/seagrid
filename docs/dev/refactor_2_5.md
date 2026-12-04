@@ -381,3 +381,15 @@ except point 4:
 9. **Credentials:** documented per provider; `seagrid.download.credentials`
    reports which accounts are set up without network access, and
    `seagrid init` warns when one is missing.
+
+## 6. Decisions after 2.5.2 (2026-12-04)
+
+10. **Bounding boxes:** every source has `bbox` (`latmin`, `latmax`,
+    `lonmin`, `lonmax`; settings, keywords or assignment), and with a box
+    everything the source returns covers only the box: data, `grid()`, the
+    geographic fields, derived means, matching and climatologies.
+    `distance_from_land` and Longhurst are cut from the whole-grid field.
+    `subset_download = true` downloads only the box where the server can
+    (Copernicus subsets, OPeNDAP); those files have the box in their names
+    (`_N30-N60_W40-E0`).  The tracmass model sources ignore boxes (global
+    `i`/`j`).  Boxes across the dateline are left for later (`TODO.md`).

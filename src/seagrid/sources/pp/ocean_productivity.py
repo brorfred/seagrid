@@ -131,7 +131,7 @@ class OceanProductivity(HTTPSource, register=False):
         resolution: str | None,
     ) -> xr.Dataset:
         if "y" in ds.dims:
-            grid = self.grid(resolution)
+            grid = self.grid(resolution, full=True)
             ds = ds.isel(y=slice(None, None, -1)).rename({"y": "lat", "x": "lon"})
             ds = ds.assign_coords(lat=grid.lat, lon=grid.lon)
             add_history(ds, "read from HDF4; flipped to latitude ascending")

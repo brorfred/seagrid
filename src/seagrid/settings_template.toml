@@ -37,11 +37,22 @@
 # Root directory for downloaded and cached data.  Each source stores its files
 # below this, in the directory given by its own datadir key.
 basedatadir = "@format {env[HOME]}/.seagrid"
-# Bounding box applied by sources that subset on open.
+# Bounding box (degrees, longitudes -180 to 180).  open_dataset returns only
+# the cells inside it, and grid(), lats(), landmask(), the Longhurst fields,
+# monthly means and climatologies cover only the box.  Set it once for a
+# project here (or per source in its own section); the default is the whole
+# globe.  Boxes across the dateline (lonmin > lonmax) are not supported yet.
+# The ocean models read by tracmass (glorys, ecco2, scrippsgog) ignore it.
 latmin = -90
 latmax = 90
 lonmin = -180
 lonmax = 180
+# Ask the server for the box only, where it can cut out a region
+# (Copernicus Marine sources with method = "subset", OPeNDAP sources such as
+# oc_cci).  The files get the box in their names, e.g.
+# ..._20100601_N30-N60_W40-E0.nc.  Other sources download whole files and
+# cut out the box when opening.
+subset_download = false
 projmap = "glob"
 verbose = false
 # Show progress bars for downloads.

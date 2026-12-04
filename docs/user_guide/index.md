@@ -5,6 +5,7 @@
 
 sources
 grids
+regions
 timetypes
 downloads
 resampling

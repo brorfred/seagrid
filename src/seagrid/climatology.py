@@ -86,8 +86,9 @@ def _resolve_source(source: Any) -> Any:
         return source
     if isinstance(source, str):
         return get_source(source)
-    if callable(getattr(source, "source", None)):
-        return source.source()
+    factory = getattr(source, "source", None)
+    if callable(factory):
+        return getattr(factory, "default", factory)()
     raise TypeError(f"not a data source: {source!r}")
 
 
@@ -102,11 +103,17 @@ def cache_path(
 ) -> pathlib.Path:
     """Return where :func:`build` caches a climatology.
 
-    ``<datadir>/climatology/<source>_<data_var>_<grid>_<timetype>_<stat>_<start>-<end>.nc``
+    ``<datadir>/climatology/<source>_<data_var>_<grid>_<timetype>_<stat>_<start>-<end>.nc``,
+    with the tag of the source's bounding box (``_N30-N60_W40-E0``) before
+    ``.nc`` if it has one.
     """
+    from seagrid.sources.base import bbox_tag
+
+    box = getattr(source, "bbox", None)
+    tag = f"_{bbox_tag(box)}" if box is not None else ""
     name = (
         f"{source.name}_{data_var}_{grid.name or 'grid'}_{timetype}_{stat}_"
-        f"{start:%Y%m%d}-{end:%Y%m%d}.nc"
+        f"{start:%Y%m%d}-{end:%Y%m%d}{tag}.nc"
     )
     return source.datadir() / "climatology" / name
 

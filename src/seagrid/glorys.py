@@ -33,7 +33,7 @@ __getattr__, __dir__, source = bind(
 
 def basedir() -> pathlib.Path:
     """Return the data directory of the product (the 2.x name of ``datadir()``)."""
-    return source().datadir()
+    return source.default().datadir()
 
 
 def retrieve(
@@ -55,4 +55,4 @@ def retrieve(
     pathlib.Path
         The cached Zarr store.
     """
-    return source().download(dtm, data_var, force=force)
+    return source.default().download(dtm, data_var, force=force)

@@ -606,7 +606,8 @@ class Grid:
         Parameters
         ----------
         lat_bounds : (float, float), optional
-            ``(south, north)`` in degrees, inclusive.  Default: no limit.
+            ``(south, north)`` in degrees, inclusive (cell centres within
+            1e-6° of an edge count as inside).  Default: no limit.
         lon_bounds : (float, float), optional
             ``(west, east)`` in degrees, inclusive.  Default: no limit.
 
@@ -622,6 +623,10 @@ class Grid:
         """
         lat_lo, lat_hi = lat_bounds if lat_bounds is not None else (-np.inf, np.inf)
         lon_lo, lon_hi = lon_bounds if lon_bounds is not None else (-np.inf, np.inf)
+        # Centres on an edge often differ from it by rounding (29.999999...).
+        tol = 1e-6
+        lat_lo, lon_lo = lat_lo - tol, lon_lo - tol
+        lat_hi, lon_hi = lat_hi + tol, lon_hi + tol
         if self.is_rectilinear:
             jj = np.nonzero((self._lat >= lat_lo) & (self._lat <= lat_hi))[0]
             ii = np.nonzero((self._lon >= lon_lo) & (self._lon <= lon_hi))[0]

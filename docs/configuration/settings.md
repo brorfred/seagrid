@@ -30,6 +30,8 @@ section; a source uses those that apply to its provider.
 | `retries`, `retry_wait` | Model sources: how often `download_range` retries a failed day, and the seconds between tries. |
 | `username`, `password` | Credentials, only in a `.secrets.toml`.  Copernicus sources also read the 2.x section names (`[cmems-globgc]`) for these. |
 | `version`, `url`, `mirror` | `longhurst`: `"2007"` (the grid file, no server known: `url` empty) or `"1995"` (variant: the WFS query for the polygons as GeoJSON, and the zipped shapefile used if it fails). |
+| `latmin`, `latmax`, `lonmin`, `lonmax` | Bounding box (degrees, longitudes -180–180), usually set once in `[default]` for a project.  `open_dataset`, `grid()` and the geographic fields cover only the box.  Default: the whole globe.  Ignored by `glorys`, `ecco2` and `scrippsgog`.  See [Regions](../user_guide/regions.md). |
+| `subset_download` | `true`: ask the server for the box only, where it can (Copernicus `method = "subset"`, OPeNDAP).  The files get the box in their names.  Default `false`. |
 | `geodir` | Where `landmask` and `distance_from_land` are stored.  Default `<datadir>/geo` (for local sources `<basedatadir>/geo/<source>`). |
 | `doi`, `ref-url` | Shown by `seagrid describe`. |
 

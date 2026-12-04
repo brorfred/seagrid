@@ -79,6 +79,9 @@ class ModelSource(DataSource, register=False):
     family = "model"
     one_var_per_file = True
     default_data_var = "uvel"
+    #: Always the whole model grid: tracmass indexes it with global i/j, and
+    #: cuts out regions itself.  The latmin/... settings are ignored.
+    supports_bbox = False
     #: True if land cells hold fill values that :meth:`mask_fill` replaces.
     has_fill_values: ClassVar[bool] = False
 

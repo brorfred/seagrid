@@ -50,4 +50,4 @@ class OSTIA(CopernicusSource):
             add_history(ds, "analysed_sst renamed to sst")
         ds = kelvin_to_celsius(ds, "sst")
         # The files store coordinates with float32 rounding; use the exact grid.
-        return snap_to_grid(ds, self.grid(resolution))
+        return snap_to_grid(ds, self.grid(resolution, full=True))

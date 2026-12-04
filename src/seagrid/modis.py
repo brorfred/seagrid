@@ -31,7 +31,7 @@ def pydap(
     force: bool = False,
 ) -> pathlib.Path:
     """Download one file; the 2.x name of ``download``."""
-    return source().download(
+    return source.default().download(
         dtm, data_var, timetype=timetype, resolution=resolution, force=force
     )
 

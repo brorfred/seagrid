@@ -52,4 +52,4 @@ class GlorysPhy(CopernicusSource):
         ds = super()._postprocess(
             ds, dtm=dtm, data_var=data_var, timetype=timetype, resolution=resolution
         )
-        return snap_to_grid(ds, self.grid(resolution))
+        return snap_to_grid(ds, self.grid(resolution, full=True))

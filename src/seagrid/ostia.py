@@ -58,5 +58,9 @@ def open_dataset(
     xarray.Dataset
     """
     use_nrt = nrt and (dtm is None or pd.Timestamp(dtm) >= _NRT_START)
-    src = source("nrt") if use_nrt else source()
+    src = source.default()
+    if use_nrt:
+        box = src.bbox
+        src = source("nrt")
+        src.bbox = box
     return src.open_dataset(dtm, data_var, **kwargs)

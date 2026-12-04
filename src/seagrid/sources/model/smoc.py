@@ -108,4 +108,4 @@ class SMOC(CopernicusSource):
                 )
                 ds.attrs = attrs
                 add_history(ds, "daily mean of 24 hourly fields")
-        return snap_to_grid(ds, self.grid(resolution))
+        return snap_to_grid(ds, self.grid(resolution, full=True))

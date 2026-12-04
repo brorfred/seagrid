@@ -17,6 +17,7 @@ import warnings
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
+import numpy as np
 import requests
 import xarray as xr
 
@@ -24,7 +25,14 @@ from seagrid.download import cache, http
 from seagrid.download.errors import DownloadError
 from seagrid.typing import PathLike
 
-__all__ = ["PendingWrite", "cache_dataset", "compute_all", "open_remote", "retrieve"]
+__all__ = [
+    "PendingWrite",
+    "bbox_isel",
+    "cache_dataset",
+    "compute_all",
+    "open_remote",
+    "retrieve",
+]
 
 #: Engines accepted by :func:`open_remote`.
 ENGINES = ("pydap", "netcdf4")
@@ -223,6 +231,71 @@ def cache_dataset(
     return cache.finish(dest)
 
 
+#: Names of the latitude and longitude coordinates looked for by :func:`bbox_isel`.
+_LAT_NAMES = ("lat", "latitude", "nav_lat")
+_LON_NAMES = ("lon", "longitude", "nav_lon")
+
+
+def bbox_isel(
+    ds: xr.Dataset,
+    lat_bounds: tuple[float, float] | None = None,
+    lon_bounds: tuple[float, float] | None = None,
+) -> dict[str, slice]:
+    """Return the index slices of a remote dataset that cover a bounding box.
+
+    Only the 1-D coordinates are read, so the data stay on the server.
+    Latitudes may run either way, and longitudes may be 0–360 (the bounds
+    are in -180–180).  The slices cover every cell whose centre is in the
+    box; with 0–360 longitudes and a box across 0° they cover all columns.
+
+    Parameters
+    ----------
+    ds : xarray.Dataset
+        A lazily opened dataset with 1-D latitude and longitude coordinates
+        (``lat``/``latitude`` and ``lon``/``longitude``).
+    lat_bounds, lon_bounds : (float, float), optional
+        ``(south, north)`` and ``(west, east)`` in degrees, inclusive.
+
+    Returns
+    -------
+    dict
+        ``{dimension: slice}`` for :meth:`xarray.Dataset.isel`; empty if the
+        dataset has no 1-D latitude/longitude coordinates.
+
+    Raises
+    ------
+    ValueError
+        If no cell lies inside the box.
+
+    Examples
+    --------
+    >>> import numpy as np, xarray as xr
+    >>> ds = xr.Dataset(coords={"lat": np.arange(89.5, -90, -1.0),
+    ...                         "lon": np.arange(0.5, 360, 1.0)})
+    >>> bbox_isel(ds, (30, 32), (-2, 2))
+    {'lat': slice(58, 60, None), 'lon': slice(0, 360, None)}
+    """
+    out: dict[str, slice] = {}
+    for names, bounds, is_lon in (
+        (_LAT_NAMES, lat_bounds, False),
+        (_LON_NAMES, lon_bounds, True),
+    ):
+        if bounds is None:
+            continue
+        name = next((n for n in names if n in ds.coords and ds[n].ndim == 1), None)
+        if name is None:
+            continue
+        values = np.asarray(ds[name].values, dtype=float)
+        if is_lon:
+            values = (values + 180.0) % 360.0 - 180.0
+        lo, hi = bounds
+        idx = np.nonzero((values >= lo) & (values <= hi))[0]
+        if idx.size == 0:
+            raise ValueError(f"no {name} values inside {bounds}")
+        out[str(ds[name].dims[0])] = slice(int(idx[0]), int(idx[-1]) + 1)
+    return out
+
+
 def retrieve(
     url: str,
     dest: PathLike,
@@ -230,6 +303,8 @@ def retrieve(
     variables: Sequence[str] | None = None,
     isel: Mapping[str, Any] | None = None,
     sel: Mapping[str, Any] | None = None,
+    lat_bounds: tuple[float, float] | None = None,
+    lon_bounds: tuple[float, float] | None = None,
     engine: str = "pydap",
     session: requests.Session | None = None,
     chunks: Mapping[str, int] | str | None = None,
@@ -248,6 +323,9 @@ def retrieve(
         Variables to keep.  Default: all.
     isel, sel : mapping, optional
         Index / label selections, applied in that order.
+    lat_bounds, lon_bounds : (float, float), optional
+        Fetch only the cells in this box (see :func:`bbox_isel`), applied
+        after *isel* and *sel*.  Default: everything.
     engine : {"pydap", "netcdf4"}, optional
         See :func:`open_remote`.
     session : requests.Session, optional
@@ -276,4 +354,6 @@ def retrieve(
         ds = ds.isel(dict(isel))
     if sel:
         ds = ds.sel(dict(sel))
+    if lat_bounds is not None or lon_bounds is not None:
+        ds = ds.isel(bbox_isel(ds, lat_bounds, lon_bounds))
     return cache_dataset(ds, dest, force=True, compute=compute)

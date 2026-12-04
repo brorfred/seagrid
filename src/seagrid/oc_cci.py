@@ -36,7 +36,9 @@ def thredds_url(
     resolution: str | None = None,
 ) -> str:
     """Return the OPeNDAP URL of one time step; the 2.x name of ``remote_url``."""
-    return source().remote_url(dtm, data_var, timetype=timetype, resolution=resolution)
+    return source.default().remote_url(
+        dtm, data_var, timetype=timetype, resolution=resolution
+    )
 
 
 def dominating_waterclass() -> xr.DataArray:

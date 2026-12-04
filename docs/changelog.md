@@ -1,6 +1,35 @@
 # Changelog
 
-## Unreleased
+## 2.6.0 (2026-12-04)
+
+### Regions: a bounding box per source or per project
+
+- Every source has a `bbox` attribute, `(latmin, latmax, lonmin, lonmax)`,
+  set from the `latmin`, `latmax`, `lonmin` and `lonmax` settings (in
+  `[default]` for a whole project, or a source's own section), from
+  keywords (`get_source("ostia", latmin=30, ...)`), or by assignment.
+  `open_dataset` returns only the box, as before, and now `grid()`,
+  `lats()`, `area()` and the other grid fields, `landmask()`,
+  `distance_from_land()`, the Longhurst fields, monthly and 8-day means,
+  `match()` and `climatology()` follow it too.  `grid(full=True)` gives
+  the whole grid.  See the new user-guide page *Regions*.
+- The box can be set on a source module for the session
+  (`ostia.bbox = (30, 60, -40, 0)`); the module's own object is
+  `ostia.source.default()`, which the module's 2.x helper functions,
+  `Match` and `climatology` now use.
+- New setting `subset_download`: download only the box where the server
+  can send a region (Copernicus Marine `method = "subset"`, OPeNDAP
+  sources).  Such files have the box in their names
+  (`..._N30-N60_W40-E0.zarr`).
+- **Changed:** the ocean models read by tracmass (`glorys`, `ecco2`,
+  `scrippsgog`) ignore the box settings; they always return the whole
+  model grid.  `lat_bounds`/`lon_bounds` per call still work.
+- **Changed:** monthly and 8-day means of a source with a box are built
+  from the box and cached under a new name (with the box); before, they
+  were global.
+- `seagrid.download.opendap.bbox_isel` and the `lat_bounds`/`lon_bounds`
+  arguments of `opendap.retrieve` fetch only a region of a remote dataset.
+- `snap_to_grid` also snaps a dataset that covers part of the grid.
 
 ### New sources: satellite primary production and the GLORYS12 reanalysis
 

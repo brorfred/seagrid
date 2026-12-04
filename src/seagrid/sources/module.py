@@ -13,6 +13,16 @@ configuration environment (:func:`seagrid.config.change_env`) takes effect
 at the next call.  ``ostia.source(variant="nrt", datadir=...)`` returns a
 separate source object for a variant or with overridden settings.
 
+The bounding box can be set on the module, for the rest of the session:
+
+>>> ostia.bbox = (30, 60, -40, 0)
+>>> ostia.grid().shape
+(600, 800)
+>>> ostia.bbox = None
+
+The module's own object, the one its attributes come from, is
+``ostia.source.default()``.
+
 A source module is two lines::
 
     from seagrid.sources.module import bind
@@ -23,13 +33,31 @@ A source module is two lines::
 from __future__ import annotations
 
 import sys
+import types
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from seagrid.sources.base import DataSource
 
-__all__ = ["bind"]
+__all__ = ["SETTABLE", "SourceFactory", "bind"]
+
+
+class SourceFactory(Protocol):
+    """The ``source`` function of a source module."""
+
+    def __call__(self, variant: str | None = None, **overrides: Any) -> DataSource:
+        """Return a new source object."""
+        ...
+
+    def default(self) -> DataSource:
+        """Return the module's own source object."""
+        ...
+
+
+#: Attributes that can be set on a source module (``ostia.bbox = ...``); they
+#: are set on the module's object and kept when it is created again.
+SETTABLE = frozenset({"bbox"})
 
 
 def _key(name: str) -> str:
@@ -41,7 +69,7 @@ def _key(name: str) -> str:
 
 def bind(
     name: str, extra: tuple[str, ...] = ()
-) -> tuple[Callable[[str], Any], Callable[[], list[str]], Callable[..., DataSource]]:
+) -> tuple[Callable[[str], Any], Callable[[], list[str]], SourceFactory]:
     """Return ``__getattr__``, ``__dir__`` and ``source`` for a source module.
 
     Parameters
@@ -66,6 +94,7 @@ def bind(
     settings stay the same, so its cached grids are reused between calls.
     """
     cache: dict[str, DataSource] = {}
+    state: dict[str, Any] = {}
 
     def source(variant: str | None = None, **overrides: Any) -> DataSource:
         """Return a source object, optionally for a variant or with overrides.
@@ -92,8 +121,28 @@ def bind(
         key = _key(name)
         if key not in cache:
             cache.clear()
-            cache[key] = source()
+            obj = source()
+            for attr, value in state.items():
+                setattr(obj, attr, value)
+            cache[key] = obj
         return cache[key]
+
+    source.default = default  # type: ignore[attr-defined]
+
+    class SourceModule(types.ModuleType):
+        """A source module whose :data:`SETTABLE` attributes set the source's."""
+
+        def __setattr__(self, attr: str, value: Any) -> None:
+            if attr in SETTABLE:
+                obj = default()
+                setattr(obj, attr, value)  # validates; raises for a bad value
+                state[attr] = getattr(obj, attr)
+                return
+            super().__setattr__(attr, value)
+
+    module = sys.modules.get(source.__module__)
+    if module is not None and type(module) is types.ModuleType:
+        module.__class__ = SourceModule
 
     def __getattr__(attr: str) -> Any:
         if attr.startswith("__"):
@@ -111,4 +160,4 @@ def bind(
         members = {m for m in dir(source_class(name)) if not m.startswith("_")}
         return sorted(members | {"source", *extra})
 
-    return __getattr__, __dir__, source
+    return __getattr__, __dir__, source  # type: ignore[return-value]

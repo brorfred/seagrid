@@ -31,3 +31,26 @@ variant, ask the module for another source object:
 nrt = ostia.source(variant="nrt")
 nrt.open_dataset("today")
 ```
+
+## Work on one region
+
+Put a bounding box in the project's `seagrid.toml` (or `sg_project.toml`)
+and every source returns only that region; with `subset_download`, the
+servers that can cut out a region send only the box:
+
+```toml
+[default]
+latmin = 30
+latmax = 60
+lonmin = -40
+lonmax = 0
+subset_download = true
+```
+
+```python
+ostia.bbox                          # (30.0, 60.0, -40.0, 0.0)
+ostia.open_dataset("2010-06-01")    # lat 30–60, lon -40–0
+```
+
+See {doc}`../user_guide/regions` for what follows the box and which
+servers send only the box.
