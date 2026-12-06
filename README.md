@@ -16,6 +16,7 @@ Supported products:
 
 - **Ocean colour:** MODIS, VIIRS, SeaWiFS, OLCI, OC-CCI, Copernicus-GlobColour
 - **Sea surface temperature:** OSTIA, ACSPO, AVHRR OI, MUR
+- **Sea level:** DUACS altimetry (sea level and geostrophic currents)
 - **Ocean models:** SMOC, CMEMS BGC, MIMOC, the GLORYS12 reanalysis on its
   regular grid, and GLORYS12, ECCO2 and the Scripps Gulf of Guinea run on
   their own grids (used by tracmass)
@@ -149,7 +150,7 @@ nwa.bbox = None                         # the whole globe again
 ```
 
 With `subset_download = true`, Copernicus Marine subsets (`glorys_phy`,
-`globcolour`)
+`globcolour`, `duacs`)
 and OPeNDAP sources (`oc_cci`) download only the box, into files with the
 box in their names (`glorys12_my_201006_N30-N60_W40-E0.zarr`). Other
 sources download whole files and cut out the box when they are opened.

@@ -26,6 +26,7 @@ import xarray as xr
 from numpy.typing import ArrayLike, NDArray
 
 from seagrid.download import DownloadError
+from seagrid.download import cache as download_cache
 from seagrid.grids import Grid, as_grid, cbiomes_halfdeg
 from seagrid.resample import BinResampler
 from seagrid.typing import DatetimeLike
@@ -103,9 +104,10 @@ def cache_path(
 ) -> pathlib.Path:
     """Return where :func:`build` caches a climatology.
 
-    ``<datadir>/climatology/<source>_<data_var>_<grid>_<timetype>_<stat>_<start>-<end>.nc``,
+    ``<datadir>/climatology/<source>_<data_var>_<grid>_<timetype>_<stat>_<start>-<end>.zarr``,
     with the tag of the source's bounding box (``_N30-N60_W40-E0``) before
-    ``.nc`` if it has one.
+    ``.zarr`` if it has one.  A ``.nc`` climatology written by seagrid < 2.8
+    is used if it exists.
     """
     from seagrid.sources.base import bbox_tag
 
@@ -113,9 +115,13 @@ def cache_path(
     tag = f"_{bbox_tag(box)}" if box is not None else ""
     name = (
         f"{source.name}_{data_var}_{grid.name or 'grid'}_{timetype}_{stat}_"
-        f"{start:%Y%m%d}-{end:%Y%m%d}{tag}.nc"
+        f"{start:%Y%m%d}-{end:%Y%m%d}{tag}"
     )
-    return source.datadir() / "climatology" / name
+    folder = source.datadir() / "climatology"
+    legacy = folder / f"{name}.nc"
+    if legacy.exists() and not (folder / f"{name}.zarr").exists():
+        return legacy
+    return folder / f"{name}.zarr"
 
 
 def build(
@@ -198,7 +204,8 @@ def build(
     path = cache_path(src, dv, target, tt, stat, dtms[0], dtms[-1])
     if cache and path.exists() and not force:
         log.info("reading cached climatology %s", path)
-        return xr.open_dataarray(path)
+        engine = "zarr" if path.suffix == ".zarr" else None
+        return xr.open_dataarray(path, engine=engine)
 
     resampler: BinResampler | None = None
     same_grid = False
@@ -269,10 +276,13 @@ def build(
         }
     )
     if cache:
+        from seagrid.sources.base import write_zarr
+
+        path = path.with_suffix(".zarr")  # an old .nc is rebuilt as Zarr
         path.parent.mkdir(parents=True, exist_ok=True)
-        part = path.with_name(path.name + ".part")
-        result.to_netcdf(part)
-        part.replace(path)
+        part = download_cache.partial(path)
+        write_zarr(result.to_dataset(), part)
+        download_cache.finish(path)
     return result
 
 

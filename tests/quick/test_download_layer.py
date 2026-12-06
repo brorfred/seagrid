@@ -377,3 +377,99 @@ def test_copernicus_errors_are_never_empty():
     assert "copernicusmarine login" in str(err)
     other = copernicus._wrap(RuntimeError(), "query of X")
     assert type(other).__name__ == "DownloadError" and "RuntimeError" in str(other)
+
+
+@patch("seagrid.download.copernicus.copernicusmarine.subset")
+def test_covers_asks_the_subset_service(mock_subset):
+    import copernicusmarine
+
+    assert copernicus.covers("DS", "2010-01-01", variable="CHL", point=(40, -30))
+    kw = mock_subset.call_args.kwargs
+    assert kw["dry_run"] is True and kw["variables"] == ["CHL"]
+    assert kw["minimum_latitude"] == 40 and kw["maximum_longitude"] == -29.5
+    assert kw["start_datetime"] == pd.Timestamp("2010-01-01").isoformat()
+    mock_subset.side_effect = copernicusmarine.CoordinatesOutOfDatasetBounds("x")
+    assert not copernicus.covers("DS", "1990-01-01")
+    mock_subset.side_effect = copernicusmarine.NoServiceAvailable("no subset")
+    with pytest.raises(DownloadError, match="subset query of DS"):
+        copernicus.covers("DS", "2010-01-01")
+
+
+# -- regions of original files (read_box) -------------------------------------------
+
+
+def original_file() -> xr.Dataset:
+    """A GlobColour-like original file: descending lat, two variables."""
+    lat = np.arange(89.5, -90, -1.0)
+    lon = np.arange(-179.5, 180, 1.0)
+    values = np.add.outer(lat * 1000, lon)[None].astype("float32")
+    return xr.Dataset(
+        {
+            "RRS443": (("time", "lat", "lon"), values, {"units": "sr-1"}),
+            "RRS490": (("time", "lat", "lon"), values),
+        },
+        coords={"time": [pd.Timestamp("2020-06-01")], "lat": lat, "lon": lon},
+    )
+
+
+def listing(*names):
+    files = [
+        SimpleNamespace(s3_url=f"s3://b/{n}", https_url=f"https://h/b/{n}")
+        for n in names
+    ]
+    return SimpleNamespace(files=files)
+
+
+@patch("seagrid.download.copernicus._open_remote")
+@patch("seagrid.download.copernicus.copernicusmarine.get")
+def test_read_box_cuts_one_original_file(mock_get, mock_open, tmp_path):
+    mock_get.return_value = listing("20200601_x_P1D.nc")
+    mock_open.return_value = original_file()
+    dest = tmp_path / "box.zarr"
+    out = copernicus.read_box(
+        "DS",
+        dest,
+        filter="*20200601_*",
+        variables=["RRS443"],
+        lat_bounds=(39.75, 42.25),
+        lon_bounds=(-30.25, -27.75),
+    )
+    assert out == dest and cache.is_complete(dest, "RRS443")
+    assert mock_get.call_args.kwargs["dry_run"] is True
+    assert mock_open.call_args.args == ("https://h/b/20200601_x_P1D.nc",)
+    ds = xr.open_zarr(dest)
+    assert list(ds.data_vars) == ["RRS443"]
+    assert ds.lat.values.tolist() == [41.5, 40.5]  # the file's order is kept
+    assert ds.lon.values.tolist() == [-29.5, -28.5]
+    assert ds.RRS443.attrs["units"] == "sr-1"
+    mock_open.reset_mock()
+    copernicus.read_box("DS", dest, filter="*20200601_*")  # cached
+    mock_open.assert_not_called()
+
+
+@patch("seagrid.download.copernicus.copernicusmarine.get")
+def test_read_box_needs_exactly_one_file(mock_get, tmp_path):
+    mock_get.return_value = listing()
+    with pytest.raises(FileNotFoundError, match="no file matches"):
+        copernicus.read_box("DS", tmp_path / "a.zarr", filter="*x*")
+    mock_get.return_value = listing("a.nc", "b.nc")
+    with pytest.raises(DownloadError, match="several files: a.nc, b.nc"):
+        copernicus.read_box("DS", tmp_path / "a.zarr", filter="*x*")
+
+
+def test_remote_reads_fall_back_to_netcdf4(monkeypatch):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "h5py", None)
+    with patch("seagrid.download.copernicus.xr.open_dataset") as opened:
+        copernicus._open_remote("https://h/b/f.nc")
+    assert opened.call_args.args == ("https://h/b/f.nc#mode=bytes",)
+    assert opened.call_args.kwargs["engine"] == "netcdf4"
+
+
+def test_no_service_is_its_own_error():
+    import copernicusmarine
+
+    err = copernicus._wrap(copernicusmarine.NoServiceAvailable("none"), "subset of DS")
+    assert isinstance(err, copernicus.NoSubsetService)
+    assert isinstance(err, DownloadError)

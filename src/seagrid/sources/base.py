@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import os
 import pathlib
+import time
 import types
 import warnings
 from collections.abc import Mapping
@@ -148,6 +149,41 @@ def check_bbox(value: Any) -> BBox | None:
         )
     box = (latmin, latmax, lonmin, lonmax)
     return None if box == _GLOBAL_BOX else box
+
+
+def write_zarr(ds: xr.Dataset, path: str | os.PathLike[str]) -> pathlib.Path:
+    """Write a Dataset that seagrid generated (a mean, a cache) as a Zarr store.
+
+    Zarr is the format of every file seagrid writes itself.  Encodings
+    inherited from the input files (netCDF chunk sizes, compression, scale
+    factors) are dropped first, so they cannot conflict with Zarr's.  The
+    store is Zarr format 2 with consolidated metadata: readable by
+    zarr-python 2 and 3, and opened without warnings.
+
+    Parameters
+    ----------
+    ds : xarray.Dataset
+    path : str or os.PathLike
+        The store (replaced if it exists).
+
+    Returns
+    -------
+    pathlib.Path
+
+    Examples
+    --------
+    >>> import tempfile
+    >>> ds = xr.Dataset({"x": ("t", [1.0, 2.0])})
+    >>> ds["x"].encoding["chunksizes"] = (1,)
+    >>> out = write_zarr(ds, pathlib.Path(tempfile.mkdtemp()) / "x.zarr")
+    >>> float(xr.open_zarr(out)["x"].sum())
+    3.0
+    """
+    clean = ds.copy()
+    for var in clean.variables.values():
+        var.encoding = {}
+    clean.to_zarr(path, mode="w", zarr_format=2)
+    return pathlib.Path(path)
 
 
 def bbox_tag(box: BBox) -> str:
@@ -606,8 +642,13 @@ class DataSource:
         return False
 
     def _subset_download(self, timetype: str) -> bool:
-        """Return True if files of *timetype* are downloaded as :attr:`bbox` only."""
-        if self._bbox is None or not self.settings.get("subset_download", False):
+        """Return True if files of *timetype* are downloaded as :attr:`bbox` only.
+
+        True with the ``subset_download`` setting, or always (given a box)
+        for sources with ``require_bbox``.
+        """
+        wanted = self.settings.get("subset_download", False) or self._box_required
+        if self._bbox is None or not wanted:
             return False
         if self._is_native(timetype) and self._can_subset_download(timetype):
             return True
@@ -619,6 +660,128 @@ class DataSource:
             )
             self._subset_noted = True
         return False
+
+    @property
+    def _box_required(self) -> bool:
+        """Whether the product is too large to download whole (``require_bbox``)."""
+        return bool(self.settings.get("require_bbox", False))
+
+    def _label(self) -> str:
+        return self.name + (f" (variant {self.variant!r})" if self.variant else "")
+
+    def check_box_size(self, resolution: str | None = None) -> int:
+        """Check that :attr:`bbox` is small enough to download, and return its cells.
+
+        Products too large to download whole (the ``require_bbox`` setting,
+        e.g. GlobColour OLCI 300 m) need a box.  The ``warn_box_cells`` and
+        ``max_box_cells`` settings limit its number of grid cells.  Called
+        before every download; call it yourself to check a box first.
+
+        Parameters
+        ----------
+        resolution : str, optional
+            Default :attr:`default_resolution`.
+
+        Returns
+        -------
+        int
+            Grid cells in the box (of the whole grid without a box), or -1
+            for sources with no limits (nothing is checked).
+
+        Raises
+        ------
+        ValueError
+            If the source needs a box and has none, if the server cannot
+            send a region, or if the box has more than ``max_box_cells``
+            cells.
+
+        Warns
+        -----
+        UserWarning
+            If the box has more than ``warn_box_cells`` cells.
+
+        Examples
+        --------
+        >>> import seagrid
+        >>> src = seagrid.get_source("globcolour", variant="olci_300m",
+        ...                          latmin=40, latmax=42, lonmin=-30, lonmax=-28)
+        >>> src.check_box_size()
+        129600
+        """
+        res = resolution or self.default_resolution
+        if res is None and self.resolutions:
+            res = self.resolutions[0]
+        if self._box_required:
+            if self._bbox is None:
+                raise ValueError(
+                    f"{self._label()} is too large to download whole: give it a "
+                    "bounding box (latmin, latmax, lonmin, lonmax in the settings "
+                    "or as keywords, or src.bbox = (...))"
+                )
+            if not self._can_subset_download(self.default_timetype):
+                raise ValueError(
+                    f"{self._label()} needs a box but its server cannot send one"
+                )
+        limit = self.settings.get("max_box_cells")
+        warn_at = self.settings.get("warn_box_cells")
+        if not (limit or warn_at or self._box_required):
+            return -1
+        shape = self.grid(res).shape
+        cells = int(np.prod(shape))
+        if (limit or warn_at) and self._bbox is not None:
+            latmin, latmax, lonmin, lonmax = self._bbox
+
+            def deg(value: float, pos: str, neg: str) -> str:
+                return f"{abs(value):g}°{pos if value >= 0 else neg}"
+
+            what = (
+                f"{self._label()}: the box {deg(latmin, 'N', 'S')} to "
+                f"{deg(latmax, 'N', 'S')}, {deg(lonmin, 'E', 'W')} to "
+                f"{deg(lonmax, 'E', 'W')} has {cells:,} grid cells ({shape[0]} x "
+                f"{shape[1]}, about {cells * 4 / 1e6:,.0f} MB per variable and "
+                "time step)"
+            )
+            if limit and cells > int(limit):
+                raise ValueError(
+                    f"{what}, more than max_box_cells = {int(limit):,}; choose a "
+                    "smaller box, or raise max_box_cells in the settings"
+                )
+            if warn_at and cells > int(warn_at):
+                warnings.warn(
+                    f"{what}, more than warn_box_cells = {int(warn_at):,}",
+                    UserWarning,
+                    stacklevel=3,
+                )
+        return cells
+
+    def _provisional(self, ts: pd.Timestamp, timetype: str) -> bool:
+        """Return True if the period of *ts* may still be replaced on the server.
+
+        Near-real-time products rewrite their latest days (DUACS recomputes
+        each map for about a week).  The ``provisional`` setting (a
+        :class:`pandas.Timedelta` string such as ``"7D"``) is how far back
+        from today that happens.
+        """
+        window = self.settings.get("provisional")
+        if not window or timetype == "static":
+            return False
+        end = timetypes.period(ts, timetype)[1]
+        return bool(end >= pd.Timestamp.now().normalize() - pd.Timedelta(window))
+
+    def _stale(self, path: pathlib.Path, ts: pd.Timestamp, timetype: str) -> bool:
+        """Return True if *path* is provisional and cached longer than ``refresh``."""
+        if not path.exists() or not self._provisional(ts, timetype):
+            return False
+        age = time.time() - path.stat().st_mtime
+        stale = age > pd.Timedelta(self.settings.get("refresh", "12h")).total_seconds()
+        if stale:
+            log.info(
+                "%s: %s is provisional and %.1f hours old; downloading it again",
+                self.name,
+                path.name,
+                age / 3600,
+            )
+        return stale
 
     def _download_bounds(
         self, resolution: str | None
@@ -1037,11 +1200,15 @@ class DataSource:
             return self._build_derived(ts, dv, tt, res, force=force)
         dest = self.datadir(tt, res) / self._native_relpath(ts, dv, tt, res)
         check_var = self._cache_var(dv) if self.one_var_per_file else None
+        force = force or self._stale(dest, ts, tt)
         if cache.cached(dest, check_var, force=force, label=self.name):
             return dest
         self._check_date(ts, tt)
+        self.check_box_size(res)
         dest.parent.mkdir(parents=True, exist_ok=True)
         path = self._fetch(ts, dv, tt, res, dest)
+        if path.exists():
+            os.utime(path)  # the download time, for the refresh rule
         for var in self._vars_in_file(dv):
             inventory.record(self.inventory_db, ts, var or "all", path)
         return path
@@ -1551,7 +1718,7 @@ class DataSource:
         cache.discard(path)
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", message=".*Consolidated metadata.*")
-            value.to_dataset(name=value.name).to_zarr(tmp, mode="w")
+            write_zarr(value.to_dataset(name=value.name), tmp)
             zarr.consolidate_metadata(str(tmp))
         cache.finish(path)
         log.info("stored %s", path)
@@ -2175,7 +2342,11 @@ class DataSource:
             self._box_tag(),
         ]
         name = "_".join(p for p in parts if p)
-        return self.datadir(timetype, resolution) / "derived" / f"{name}.nc"
+        folder = self.datadir(timetype, resolution) / "derived"
+        legacy = folder / f"{name}.nc"  # written by seagrid < 2.8
+        if legacy.exists() and not (folder / f"{name}.zarr").exists():
+            return legacy
+        return folder / f"{name}.zarr"
 
     def _aggregate_from(self, timetype: str) -> str:
         order = _ORDER.index(timetype)
@@ -2211,6 +2382,7 @@ class DataSource:
             (it is not complete yet), or if none of its files exist.
         """
         dest = self._derived_path(ts, data_var, timetype, resolution)
+        force = force or self._stale(dest, ts, timetype)
         if cache.cached(dest, force=force, label=self.name):
             return dest
         base = self._aggregate_from(timetype)
@@ -2282,8 +2454,10 @@ class DataSource:
             f"({steps[0].date()} – {steps[-1].date()}{note})",
         )
         dest.parent.mkdir(parents=True, exist_ok=True)
-        tmp = cache.partial(dest)
-        out.to_netcdf(tmp)
+        if dest.suffix != ".zarr":  # an old .nc mean is rebuilt as Zarr
+            cache.discard(dest)
+            dest = dest.with_suffix(".zarr")
+        write_zarr(out, cache.partial(dest))
         cache.finish(dest)
         log.info("built %s", dest)
         return dest

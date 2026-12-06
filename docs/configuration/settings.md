@@ -11,6 +11,7 @@ section; a source uses those that apply to its provider.
 | `datadir` | Where downloaded files are cached (for local sources: where the files are; may contain `{year}`, `{month:02}`, `{timetype}`, ...). |
 | `dtm_min`, `dtm_max` | First and last date.  `"today"` and relative dates such as `"-720D"` are allowed, for rolling archives. |
 | `latency` | How long after acquisition data are published (`"60D"`); the range ends that long before today. |
+| `provisional`, `refresh` | Near-real-time products whose latest days are rewritten on the server (DUACS NRT, GlobColour NRT): files of time steps within `provisional` (`"7D"`) of today are downloaded again when the cached copy is older than `refresh` (default `"12h"`).  Means built from them are rebuilt the same way. |
 | `time_ranges` | Per time type, where it differs: `{ monthly = ["2002-07-01", "2026-04-30"] }`. |
 | `timetypes` | Native time types (`daily`, `monthly`, `hourly`, `climatology`, `static`, ...).  Coarser ones are averaged from finer files. |
 | `data_vars`, `resolutions` | What the source offers. |
@@ -33,6 +34,8 @@ section; a source uses those that apply to its provider.
 | `version`, `url`, `mirror` | `longhurst`: `"2007"` (the grid file, no server known: `url` empty) or `"1995"` (variant: the WFS query for the polygons as GeoJSON, and the zipped shapefile used if it fails). |
 | `latmin`, `latmax`, `lonmin`, `lonmax` | Bounding box (degrees, longitudes -180–180), usually set once in `[default]` for a project.  `open_dataset`, `grid()` and the geographic fields cover only the box.  Default: the whole globe.  Ignored by `glorys`, `ecco2` and `scrippsgog`.  See [Regions](../user_guide/regions.md). |
 | `subset_download` | `true`: ask the server for the box only, where it can (Copernicus `method = "subset"`, OPeNDAP).  The files get the box in their names.  Default `false`. |
+| `require_bbox` | `true` for products too large to download whole (GlobColour OLCI 300 m): downloading needs a box, and only the box is ever fetched, whatever `subset_download` says. |
+| `warn_box_cells`, `max_box_cells` | Box size limits in grid cells: larger boxes warn, or fail before anything is downloaded.  `src.check_box_size()` checks a box beforehand.  Not set: no limit. |
 | `geodir` | Where `landmask` and `distance_from_land` are stored.  Default `<datadir>/geo` (for local sources `<basedatadir>/geo/<source>`). |
 | `doi`, `ref-url` | Shown by `seagrid describe`. |
 

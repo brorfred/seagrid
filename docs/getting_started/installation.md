@@ -11,15 +11,16 @@ A normal install includes everything every source needs.
 
 ## Clean install without the download packages
 
-Four packages are used only by some sources, and pull in many packages of
-their own (cloud storage, async HTTP, pydantic):
+Five packages are used only by some sources, and pull in many packages of
+their own (cloud storage, async HTTP, pydantic) or need compiled libraries:
 
 | Package | Needed by |
 |---|---|
-| `copernicusmarine` | Copernicus Marine sources: `cmems_globgc`, `globcolour`, `glorys_carb`, `glorys_phy`, `ostia`, `smoc` |
+| `copernicusmarine` | Copernicus Marine sources: `cmems_globgc`, `duacs`, `globcolour`, `glorys_carb`, `glorys_phy`, `ostia`, `smoc` |
 | `earthaccess` | NASA Earthdata sources: `avhrr`, `modis_a`, `mur25`, `olci`, `seawifs`, `viirs` |
 | `eumdac` | the EUMETSAT Data Store back end, `seagrid.download.eumetsat` |
 | `pyhdf` | `seagrid.sources.pp.cafe.read_hdf4` (the Ocean Productivity sources read their HDF4 files without it) |
+| `h5py` | fast reads of a region from Copernicus original files, for datasets without a subset service (`globcolour`); without it they are read with netCDF4, about ten times slower |
 
 If one of them stops installing or breaks your environment, or you only use
 the other sources (for example the ocean models read by tracmass), leave
@@ -30,14 +31,16 @@ In a uv project, add to its `pyproject.toml`:
 
 ```toml
 [tool.uv]
-exclude-dependencies = ["copernicusmarine", "earthaccess", "eumdac", "pyhdf"]
+exclude-dependencies = [
+    "copernicusmarine", "earthaccess", "eumdac", "pyhdf", "h5py",
+]
 ```
 
 and run `uv sync`. List only the package that causes trouble to keep the
 others. With `uv pip`:
 
 ```bash
-printf "copernicusmarine\nearthaccess\neumdac\npyhdf\n" > clean.txt
+printf "copernicusmarine\nearthaccess\neumdac\npyhdf\nh5py\n" > clean.txt
 uv pip install seagrid --excludes clean.txt
 ```
 

@@ -79,7 +79,7 @@ subset_download = true
 
 | Sources | With `subset_download = true` |
 |---|---|
-| Copernicus Marine sources with `method = "subset"` (`glorys_phy`, `globcolour`) | the box is passed to `copernicusmarine subset` |
+| Copernicus Marine sources with `method = "subset"` (`glorys_phy`, `globcolour`, `duacs`) | the box is passed to `copernicusmarine subset`; for datasets without a subset service the box is read from the original file over HTTP |
 | OPeNDAP sources (`oc_cci`) | only the box is read from the server |
 | all others (NASA OB.DAAC, HTTP, Earthdata, Copernicus original files) | the whole file is downloaded, as without the setting (logged once) |
 
@@ -93,6 +93,34 @@ glorys12_my_201006_N30-N60_W40-E0.zarr      # glorys_phy, June 2010
 The request covers exactly the grid cells whose centres are in the box, so
 the data are the same as those cut from a whole file.  A different box means a
 new download.
+
+## Products too large to download whole
+
+Some products cannot be downloaded for the whole globe: GlobColour's OLCI
+300 m variants (`variant="olci_300m"` and `"olci_300m_nrt"`) have 64800 x
+32400 cells, about 8 GB per variable and day.  They have
+`require_bbox = true`, so they
+
+- refuse to download without a box (`ValueError`, before anything is
+  fetched),
+- always download only the box, with or without `subset_download`,
+- warn above `warn_box_cells` (25 million cells, about 100 MB per variable
+  and day: a box of about 25° x 30°), and refuse above `max_box_cells`
+  (200 million cells, about 800 MB).
+
+```python
+from seagrid import globcolour
+
+hr = globcolour.source(variant="olci_300m_nrt",
+                       latmin=-40, latmax=-30, lonmin=10, lonmax=25)
+hr.check_box_size()          # cells in the box; warns or raises if too large
+chl = hr.open_dataarray("2026-12-01", "chlor_a", timetype="daily")
+```
+
+Raise the limits in the settings (`[globcolour.variants.olci_300m]`,
+`max_box_cells = ...`) if you need a larger box and have the disk for it.
+
+## Models read by tracmass
 
 The ocean models read by tracmass (`glorys`, `ecco2`, `scrippsgog`) ignore
 the box and the setting: tracmass indexes their grid with global `i`/`j`

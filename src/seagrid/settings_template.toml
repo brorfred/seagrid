@@ -181,12 +181,14 @@ coordinates_selection_method = "inside"
 dtm_min = "1997-09-04"
 dtm_max = "today"
 latency = "30D"
-time_ranges = { monthly = ["1997-09-01", "-35D"] }
+# A month is published about five weeks after it ends; "-65D" always ends
+# in a published month.
+time_ranges = { monthly = ["1997-09-01", "-65D"] }
 timetypes = ["daily", "monthly"]
 filestamp = "globcolour_{data_var}_{dtm}.zarr"
 filestamp_format = { daily = "%Y%m%d", monthly = "%Y%m" }
-# check_remote matches the original files: 20100601_..._P1D.nc and
-# 20100601-20100630_..._P1M.nc.
+# Datasets without a subset service are read from their original files
+# (20100601_..._P1D.nc, 20100601-20100630_..._P1M.nc), one region at a time.
 file_filter = { daily = "%Y%m%d_", monthly = "%Y%m01-" }
 data_vars = [
     "chlor_a", "diato", "dino", "green", "hapto", "micro", "nano", "pico",
@@ -195,6 +197,8 @@ data_vars = [
     "kd_490", "zsd", "spm", "bbp", "cdm", "poc", "doc", "pp",
 ]
 variables = { chlor_a = ["plankton", "CHL"], diato = ["plankton", "DIATO"], dino = ["plankton", "DINO"], green = ["plankton", "GREEN"], hapto = ["plankton", "HAPTO"], micro = ["plankton", "MICRO"], nano = ["plankton", "NANO"], pico = ["plankton", "PICO"], prochlo = ["plankton", "PROCHLO"], prokar = ["plankton", "PROKAR"], Rrs_400 = ["reflectance", "RRS400"], Rrs_412 = ["reflectance", "RRS412"], Rrs_443 = ["reflectance", "RRS443"], Rrs_490 = ["reflectance", "RRS490"], Rrs_510 = ["reflectance", "RRS510"], Rrs_555 = ["reflectance", "RRS555"], Rrs_560 = ["reflectance", "RRS560"], Rrs_620 = ["reflectance", "RRS620"], Rrs_665 = ["reflectance", "RRS665"], Rrs_670 = ["reflectance", "RRS670"], Rrs_674 = ["reflectance", "RRS674"], Rrs_681 = ["reflectance", "RRS681"], Rrs_709 = ["reflectance", "RRS709"], kd_490 = ["transp", "KD490"], zsd = ["transp", "ZSD"], spm = ["transp", "SPM"], bbp = ["optics", "BBP"], cdm = ["optics", "CDM"], poc = ["car", "POC"], doc = ["car", "DOC"], pp = ["pp", "PP"] }
+# The daily plankton dataset has no subset service (checked 2026-12-06): it
+# is read from its original files.
 dataset_id = { plankton = { daily = "cmems_obs-oc_glo_bgc-plankton_my_l3-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-plankton_my_l4-multi-4km_P1M" }, reflectance = { daily = "cmems_obs-oc_glo_bgc-reflectance_my_l3-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-reflectance_my_l4-multi-4km_P1M" }, transp = { daily = "cmems_obs-oc_glo_bgc-transp_my_l3-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-transp_my_l4-multi-4km_P1M" }, optics = { daily = "cmems_obs-oc_glo_bgc-optics_my_l3-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-optics_my_l4-multi-4km_P1M" }, car = { daily = "cmems_obs-oc_glo_bgc-car_my_l3-multi-4km_P1D-m", monthly = "cmems_obs-oc_glo_bgc-car_my_l4-multi-4km_P1M-m" }, pp = { monthly = "cmems_obs-oc_glo_bgc-pp_my_l4-multi-4km_P1M" } }
 datadir = "@format {this.basedatadir}/CMEMS/GLOBCOLOUR"
 grid = { dlat = 0.041666666666666664 }
@@ -204,6 +208,7 @@ doi = "10.48670/moi-00281"
 # Daily gap-free (interpolated) L4 chlorophyll, kd_490 and zsd:
 # seagrid.get_source("globcolour", variant="gapfree").  Monthly as above.
 [globcolour.variants.gapfree]
+dtm_min = "1997-09-06"
 data_vars = ["chlor_a", "kd_490", "zsd"]
 dataset_id = { plankton = { daily = "cmems_obs-oc_glo_bgc-plankton_my_l4-gapfree-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-plankton_my_l4-multi-4km_P1M" }, transp = { daily = "cmems_obs-oc_glo_bgc-transp_my_l4-gapfree-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-transp_my_l4-multi-4km_P1M" } }
 datadir = "@format {this.basedatadir}/CMEMS/GLOBCOLOUR/gapfree"
@@ -211,7 +216,7 @@ datadir = "@format {this.basedatadir}/CMEMS/GLOBCOLOUR/gapfree"
 # Sentinel-3 OLCI alone, 4 km, from 2016-04: all eleven Rrs bands.
 [globcolour.variants.olci]
 dtm_min = "2016-04-25"
-time_ranges = { monthly = ["2016-04-01", "-35D"] }
+time_ranges = { monthly = ["2016-04-01", "-65D"] }
 data_vars = [
     "chlor_a", "kd_490",
     "Rrs_400", "Rrs_412", "Rrs_443", "Rrs_490", "Rrs_510", "Rrs_560",
@@ -219,6 +224,122 @@ data_vars = [
 ]
 dataset_id = { plankton = { daily = "cmems_obs-oc_glo_bgc-plankton_my_l3-olci-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-plankton_my_l4-olci-4km_P1M" }, reflectance = { daily = "cmems_obs-oc_glo_bgc-reflectance_my_l3-olci-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-reflectance_my_l4-olci-4km_P1M" }, transp = { daily = "cmems_obs-oc_glo_bgc-transp_my_l3-olci-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-transp_my_l4-olci-4km_P1M" } }
 datadir = "@format {this.basedatadir}/CMEMS/GLOBCOLOUR/olci"
+
+# Near real time, multi-sensor 4 km: get_source("globcolour", variant="nrt").
+# DOIs 10.48670/moi-00278 (L3) and 10.48670/moi-00279 (L4).
+[globcolour.variants.nrt]
+# The newest dataset versions, which copernicusmarine uses, hold only the
+# last weeks (checked 2026-12-06: daily from 2026-11-05 to 2026-12-05, the
+# OLCI 300 m data from 2026-11-15; monthly from 2026-10); earlier dates are
+# in the reprocessed product.  The last days are rewritten for a while, so
+# files of the last `provisional` days are downloaded again when older than
+# `refresh`.
+dtm_min = "-20D"
+dtm_max = "today"
+latency = "2D"
+time_ranges = { monthly = ["-60D", "-6D"] }
+provisional = "7D"
+refresh = "12h"
+dataset_id = { plankton = { daily = "cmems_obs-oc_glo_bgc-plankton_nrt_l3-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-plankton_nrt_l4-multi-4km_P1M" }, reflectance = { daily = "cmems_obs-oc_glo_bgc-reflectance_nrt_l3-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-reflectance_nrt_l4-multi-4km_P1M" }, transp = { daily = "cmems_obs-oc_glo_bgc-transp_nrt_l3-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-transp_nrt_l4-multi-4km_P1M" }, optics = { daily = "cmems_obs-oc_glo_bgc-optics_nrt_l3-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-optics_nrt_l4-multi-4km_P1M" }, car = { daily = "cmems_obs-oc_glo_bgc-car_nrt_l3-multi-4km_P1D-m", monthly = "cmems_obs-oc_glo_bgc-car_nrt_l4-multi-4km_P1M-m" }, pp = { monthly = "cmems_obs-oc_glo_bgc-pp_nrt_l4-multi-4km_P1M" } }
+datadir = "@format {this.basedatadir}/CMEMS/GLOBCOLOUR/nrt"
+
+# Near real time daily gap-free L4 chlor_a, kd_490 and zsd.
+[globcolour.variants.gapfree_nrt]
+# The newest dataset versions, which copernicusmarine uses, hold only the
+# last weeks (checked 2026-12-06: daily from 2026-11-05 to 2026-12-05, the
+# OLCI 300 m data from 2026-11-15; monthly from 2026-10); earlier dates are
+# in the reprocessed product.  The last days are rewritten for a while, so
+# files of the last `provisional` days are downloaded again when older than
+# `refresh`.
+dtm_min = "-20D"
+dtm_max = "today"
+latency = "2D"
+time_ranges = { monthly = ["-60D", "-6D"] }
+provisional = "7D"
+refresh = "12h"
+data_vars = ["chlor_a", "kd_490", "zsd"]
+dataset_id = { plankton = { daily = "cmems_obs-oc_glo_bgc-plankton_nrt_l4-gapfree-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-plankton_nrt_l4-multi-4km_P1M" }, transp = { daily = "cmems_obs-oc_glo_bgc-transp_nrt_l4-gapfree-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-transp_nrt_l4-multi-4km_P1M" } }
+datadir = "@format {this.basedatadir}/CMEMS/GLOBCOLOUR/gapfree_nrt"
+
+# Near real time, OLCI alone, 4 km.
+[globcolour.variants.olci_nrt]
+# The newest dataset versions, which copernicusmarine uses, hold only the
+# last weeks (checked 2026-12-06: daily from 2026-11-05 to 2026-12-05, the
+# OLCI 300 m data from 2026-11-15; monthly from 2026-10); earlier dates are
+# in the reprocessed product.  The last days are rewritten for a while, so
+# files of the last `provisional` days are downloaded again when older than
+# `refresh`.
+dtm_min = "-20D"
+dtm_max = "today"
+latency = "2D"
+time_ranges = { monthly = ["-60D", "-6D"] }
+provisional = "7D"
+refresh = "12h"
+data_vars = [
+    "chlor_a", "kd_490",
+    "Rrs_400", "Rrs_412", "Rrs_443", "Rrs_490", "Rrs_510", "Rrs_560",
+    "Rrs_620", "Rrs_665", "Rrs_674", "Rrs_681", "Rrs_709",
+]
+dataset_id = { plankton = { daily = "cmems_obs-oc_glo_bgc-plankton_nrt_l3-olci-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-plankton_nrt_l4-olci-4km_P1M" }, reflectance = { daily = "cmems_obs-oc_glo_bgc-reflectance_nrt_l3-olci-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-reflectance_nrt_l4-olci-4km_P1M" }, transp = { daily = "cmems_obs-oc_glo_bgc-transp_nrt_l3-olci-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-transp_nrt_l4-olci-4km_P1M" } }
+datadir = "@format {this.basedatadir}/CMEMS/GLOBCOLOUR/olci_nrt"
+
+# OLCI alone at 300 m, reprocessed, from 2016-04-25: daily and monthly
+# chlor_a, phytoplankton groups and eleven Rrs bands.  Checked 2026-12-06:
+# the daily reflectances and the monthly chlorophyll have no subset service
+# (original files of 5 and 7 GB per time step); the box is read from them.
+[globcolour.variants.olci_300m]
+# 1/180 degree (about 300 m): 64800 x 32400 cells, far too many to
+# download whole.  A bounding box is required and always fetched alone
+# (require_bbox); boxes over warn_box_cells warn, over max_box_cells fail
+# (about 25 and 200 million cells: 100 MB and 800 MB per variable and time
+# step).
+require_bbox = true
+warn_box_cells = 25_000_000
+max_box_cells = 200_000_000
+grid = { dlat = 0.005555555555555556 }
+dtm_min = "2016-04-25"
+time_ranges = { monthly = ["2016-04-01", "-65D"] }
+data_vars = [
+    "chlor_a", "diato", "dino", "green", "hapto", "micro", "nano", "pico",
+    "prochlo", "prokar",
+    "Rrs_400", "Rrs_412", "Rrs_443", "Rrs_490", "Rrs_510", "Rrs_560",
+    "Rrs_620", "Rrs_665", "Rrs_674", "Rrs_681", "Rrs_709",
+]
+dataset_id = { plankton = { daily = "cmems_obs-oc_glo_bgc-plankton_my_l3-olci-300m_P1D", monthly = "cmems_obs-oc_glo_bgc-plankton_my_l4-olci-300m_P1M" }, reflectance = { daily = "cmems_obs-oc_glo_bgc-reflectance_my_l3-olci-300m_P1D", monthly = "cmems_obs-oc_glo_bgc-reflectance_my_l4-olci-300m_P1M" } }
+datadir = "@format {this.basedatadir}/CMEMS/GLOBCOLOUR/olci_300m"
+
+# OLCI alone at 300 m, near real time: daily and monthly chlor_a, groups and
+# eleven Rrs bands.  A box is required, as above.
+[globcolour.variants.olci_300m_nrt]
+# 1/180 degree (about 300 m): 64800 x 32400 cells, far too many to
+# download whole.  A bounding box is required and always fetched alone
+# (require_bbox); boxes over warn_box_cells warn, over max_box_cells fail
+# (about 25 and 200 million cells: 100 MB and 800 MB per variable and time
+# step).
+require_bbox = true
+warn_box_cells = 25_000_000
+max_box_cells = 200_000_000
+grid = { dlat = 0.005555555555555556 }
+# The newest dataset versions, which copernicusmarine uses, hold only the
+# last weeks (checked 2026-12-06: daily from 2026-11-05 to 2026-12-05, the
+# OLCI 300 m data from 2026-11-15; monthly from 2026-10); earlier dates are
+# in the reprocessed product.  The last days are rewritten for a while, so
+# files of the last `provisional` days are downloaded again when older than
+# `refresh`.
+dtm_min = "-20D"
+dtm_max = "today"
+latency = "2D"
+time_ranges = { monthly = ["-60D", "-6D"] }
+provisional = "7D"
+refresh = "12h"
+data_vars = [
+    "chlor_a", "diato", "dino", "green", "hapto", "micro", "nano", "pico",
+    "prochlo", "prokar",
+    "Rrs_400", "Rrs_412", "Rrs_443", "Rrs_490", "Rrs_510", "Rrs_560",
+    "Rrs_620", "Rrs_665", "Rrs_674", "Rrs_681", "Rrs_709",
+]
+dataset_id = { plankton = { daily = "cmems_obs-oc_glo_bgc-plankton_nrt_l3-olci-300m_P1D", monthly = "cmems_obs-oc_glo_bgc-plankton_nrt_l4-olci-300m_P1M" }, reflectance = { daily = "cmems_obs-oc_glo_bgc-reflectance_nrt_l3-olci-300m_P1D", monthly = "cmems_obs-oc_glo_bgc-reflectance_nrt_l4-olci-300m_P1M" } }
+datadir = "@format {this.basedatadir}/CMEMS/GLOBCOLOUR/olci_300m_nrt"
 
 # --- Sea surface temperature ----------------------------------------------------
 
@@ -381,6 +502,41 @@ timetypes = ["daily"]
 method = "files"
 depth_bounds = []
 coordinates_selection_method = "inside"
+
+# --- Sea level --------------------------------------------------------------------
+
+[duacs]
+# DUACS multi-mission altimetry, gridded L4 sea level and geostrophic
+# currents, 1/8 degree, daily (SEALEVEL_GLO_PHY_L4_MY_008_047).  One Zarr
+# store per day with the variables in data_vars, from copernicusmarine
+# subset, so subset_download fetches only the box.  Checked 2026-12-06:
+# 1993-01-01 to 2026-05-15 (the reprocessed record is extended a few times
+# a year).
+dataset_id = "cmems_obs-sl_glo_phy-ssh_my_allsat-l4-duacs-0.125deg_P1D"
+method = "subset"
+coordinates_selection_method = "inside"
+depth_bounds = []
+filestamp = "duacs_{dtm}.zarr"
+dtm_min = "1993-01-01"
+dtm_max = "2026-05-15"
+timetypes = ["daily"]
+data_vars = ["adt", "sla", "ugos", "vgos", "ugosa", "vgosa", "err_sla"]
+datadir = "@format {this.basedatadir}/CMEMS/DUACS"
+grid = { dlat = 0.125 }
+doi = "10.48670/moi-00148"
+
+# Near real time (SEALEVEL_GLO_PHY_L4_NRT_008_046), from 2024-07-01 (checked
+# 2026-12-06).  Each map is recomputed for about a week (the server keeps
+# one file per production date), so files of the last `provisional` days
+# are downloaded again when older than `refresh`.
+[duacs.variants.nrt]
+dataset_id = "cmems_obs-sl_glo_phy-ssh_nrt_allsat-l4-duacs-0.125deg_P1D"
+dtm_min = "2024-07-01"
+dtm_max = "today"
+provisional = "7D"
+refresh = "12h"
+datadir = "@format {this.basedatadir}/CMEMS/DUACS/nrt"
+doi = "10.48670/moi-00149"
 
 # --- Ocean models on their own grids (read by tracmass) -----------------------
 # Velocities, temperature and salinity on the model grid, one Zarr store or

@@ -6,6 +6,9 @@ Two ways to get data:
   (``copernicusmarine.get``), e.g. one OSTIA file per day.
 - :func:`subset` downloads a spatial/temporal/variable subset of a dataset
   to one netCDF file or Zarr store (``copernicusmarine.subset``).
+- :func:`read_box` reads a region from one original file over HTTP, for
+  datasets that have no subset service (only the file's chunks that
+  overlap the region are transferred).
 
 Credentials come from the ``username``/``password`` arguments, then a source's
 settings (from a ``.secrets.toml``), and finally the login that
@@ -15,11 +18,13 @@ and ``COPERNICUSMARINE_SERVICE_PASSWORD`` environment variables.
 
 from __future__ import annotations
 
+import logging
 import pathlib
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 import pandas as pd
+import xarray as xr
 
 from seagrid.download import cache
 from seagrid.download.optional import missing
@@ -31,7 +36,18 @@ except ImportError as err:  # a clean install, see seagrid.download.optional
 from seagrid.download.errors import AuthenticationError, DownloadError
 from seagrid.typing import DatetimeLike, PathLike
 
-__all__ = ["credentials", "exists", "get", "get_files", "subset"]
+log = logging.getLogger(__name__)
+
+__all__ = [
+    "NoSubsetService",
+    "covers",
+    "credentials",
+    "exists",
+    "get",
+    "get_files",
+    "read_box",
+    "subset",
+]
 
 
 def credentials(
@@ -61,7 +77,15 @@ def credentials(
     )
 
 
+class NoSubsetService(DownloadError):
+    """The dataset has no subset service; read its original files instead."""
+
+
 def _wrap(err: Exception, what: str) -> DownloadError:
+    if isinstance(err, copernicusmarine.NoServiceAvailable):
+        return NoSubsetService(
+            f"Copernicus Marine has no subset service for {what}: {err}"
+        )
     detail = str(err) or type(err).__name__
     if "authentication" in type(err).__name__.lower() or "credential" in detail.lower():
         return AuthenticationError(
@@ -206,6 +230,207 @@ def exists(
     except Exception as err:
         raise _wrap(err, f"query of {dataset_id}") from err
     return len(resp.files) > 0
+
+
+def covers(
+    dataset_id: str,
+    dtm: DatetimeLike,
+    *,
+    variable: str | None = None,
+    point: tuple[float, float] = (0.0, 0.0),
+    dataset_version: str | None = None,
+    username: str | None = None,
+    password: str | None = None,
+) -> bool:
+    """Return True if a subset of *dtm* can be downloaded (no download).
+
+    Asks the subset service (``copernicusmarine subset --dry-run``) for one
+    small cell at *point*.  This is what :func:`subset` downloads from; the
+    original files listed by :func:`exists` may cover other dates (in
+    near-real-time datasets the newest dataset version often holds only the
+    last weeks, and old original files can outlive it).
+
+    Parameters
+    ----------
+    dataset_id : str
+        Copernicus Marine dataset ID.
+    dtm : str, pandas.Timestamp, numpy.datetime64 or datetime
+        Time step (for monthly datasets the first day of the month).
+    variable : str, optional
+        A variable of the dataset.  Default: all.
+    point : (float, float), optional
+        ``(lat, lon)`` of the cell asked for.  Default ``(0, 0)``.
+    dataset_version : str, optional
+        Dataset version.  Default: the newest.
+    username, password : str, optional
+        Credentials.
+
+    Returns
+    -------
+    bool
+        False if *dtm* is outside the dataset's time axis.
+
+    Raises
+    ------
+    DownloadError
+        If the dataset has no subset service, does not exist, or the
+        catalogue cannot be queried.
+    """
+    day = pd.Timestamp(dtm).isoformat()
+    lat, lon = point
+    try:
+        copernicusmarine.subset(
+            dataset_id=dataset_id,
+            dataset_version=dataset_version,
+            variables=[variable] if variable else None,
+            start_datetime=day,
+            end_datetime=day,
+            minimum_latitude=lat,
+            maximum_latitude=lat + 0.5,
+            minimum_longitude=lon,
+            maximum_longitude=lon + 0.5,
+            username=username,
+            password=password,
+            dry_run=True,
+            disable_progress_bar=True,
+        )
+    except copernicusmarine.CoordinatesOutOfDatasetBounds:
+        return False
+    except Exception as err:
+        raise _wrap(err, f"subset query of {dataset_id}") from err
+    return True
+
+
+def _open_remote(url: str) -> xr.Dataset:
+    """Open a netCDF file over HTTP, reading only the chunks used later.
+
+    With h5netcdf, h5py and fsspec installed the file is read through
+    fsspec's block cache (fast); otherwise through netCDF4's byte-range mode
+    (about ten times slower).
+    """
+    try:
+        import fsspec
+        import h5netcdf  # noqa: F401
+        import h5py  # noqa: F401
+    except ImportError:
+        log.info("h5py/h5netcdf/fsspec not installed: reading %s with netCDF4", url)
+        return xr.open_dataset(url + "#mode=bytes", engine="netcdf4")
+    handle = fsspec.filesystem("http").open(
+        url, "rb", block_size=2**18, cache_type="blockcache"
+    )
+    return xr.open_dataset(handle, engine="h5netcdf")
+
+
+def _cut(
+    ds: xr.Dataset,
+    lat_bounds: tuple[float, float] | None,
+    lon_bounds: tuple[float, float] | None,
+) -> xr.Dataset:
+    """Select the cells whose centres are within the bounds (any lat order)."""
+    for names, bounds in (
+        (("lat", "latitude"), lat_bounds),
+        (("lon", "longitude"), lon_bounds),
+    ):
+        if bounds is None:
+            continue
+        name = next((n for n in names if n in ds.coords), None)
+        if name is None:
+            raise DownloadError(f"no {names[0]} coordinate in the file")
+        lo, hi = min(bounds), max(bounds)
+        values = ds[name].values
+        rising = values.size < 2 or values[1] > values[0]
+        ds = ds.sel({name: slice(lo, hi) if rising else slice(hi, lo)})
+    return ds
+
+
+def read_box(
+    dataset_id: str,
+    dest: PathLike,
+    *,
+    filter: str,
+    variables: Sequence[str] | None = None,
+    lat_bounds: tuple[float, float] | None = None,
+    lon_bounds: tuple[float, float] | None = None,
+    dataset_version: str | None = None,
+    username: str | None = None,
+    password: str | None = None,
+    force: bool = False,
+) -> pathlib.Path:
+    """Read a region of one original file over HTTP and store it as Zarr.
+
+    For datasets without a subset service (``copernicusmarine subset``
+    answers "no service available"): the original file matching *filter*
+    is opened over HTTPS and only its chunks that overlap the region are
+    read.  For the 4.9 GB daily GlobColour OLCI 300 m files, a 10° box takes
+    about 4 MB and a few seconds.
+
+    Parameters
+    ----------
+    dataset_id : str
+        Copernicus Marine dataset ID.
+    dest : str or os.PathLike
+        Output Zarr store.
+    filter : str
+        File-name pattern that matches exactly one original file.
+    variables : sequence of str, optional
+        Variables to keep.  Default: all.
+    lat_bounds, lon_bounds : (float, float), optional
+        Region; cells whose centres are inside are kept.  Default: the whole
+        file (every chunk is read).
+    dataset_version : str, optional
+        Dataset version.
+    username, password : str, optional
+        Credentials (for listing the files; the file itself is public).
+    force : bool, optional
+        Read even if *dest* is complete.
+
+    Returns
+    -------
+    pathlib.Path
+        *dest*.
+
+    Raises
+    ------
+    FileNotFoundError
+        If no file matches *filter*.
+    DownloadError
+        If several files match, or the file cannot be read.
+    """
+    from seagrid.sources.base import write_zarr
+
+    dest = pathlib.Path(dest).expanduser()
+    if cache.cached(dest, force=force, label="copernicus.read_box"):
+        return dest
+    try:
+        resp = copernicusmarine.get(
+            dataset_id=dataset_id,
+            dataset_version=dataset_version,
+            filter=filter,
+            username=username,
+            password=password,
+            dry_run=True,
+            disable_progress_bar=True,
+        )
+    except Exception as err:
+        raise _wrap(err, f"file listing of {dataset_id}") from err
+    files = list(resp.files)
+    if not files:
+        raise FileNotFoundError(f"{dataset_id}: no file matches {filter!r}")
+    if len(files) > 1:
+        names = ", ".join(f.s3_url.rsplit("/", 1)[-1] for f in files)
+        raise DownloadError(f"{dataset_id}: {filter!r} matches several files: {names}")
+    url = files[0].https_url
+    try:
+        ds = _open_remote(url)
+        if variables:
+            ds = ds[list(variables)]
+        ds = _cut(ds, lat_bounds, lon_bounds).load()
+    except (OSError, ValueError, KeyError) as err:
+        raise DownloadError(f"reading {url} failed: {err}") from err
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    cache.discard(dest)
+    write_zarr(ds, cache.partial(dest))
+    return cache.finish(dest)
 
 
 def subset(

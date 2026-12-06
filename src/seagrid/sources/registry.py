@@ -33,6 +33,7 @@ BUILTIN_MODULES: dict[str, str] = {
     "cmems_globgc": "seagrid.sources.model.cmems_globgc",
     "glorys_carb": "seagrid.sources.model.glorys_carb",
     "glorys_phy": "seagrid.sources.model.glorys_phy",
+    "duacs": "seagrid.sources.sealevel.duacs",
     "glorys": "seagrid.sources.model.glorys",
     "ecco2": "seagrid.sources.model.ecco2",
     "scrippsgog": "seagrid.sources.model.scrippsgog",

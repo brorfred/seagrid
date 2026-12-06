@@ -1,5 +1,42 @@
 # Changelog
 
+## 2.8.0 (2026-12-06)
+
+- New source `duacs`: DUACS gridded sea level and geostrophic currents
+  (`adt`, `sla`, `ugos`, `vgos`, ...), 1/8°, daily, reprocessed from 1993
+  and near real time (`variant="nrt"`).
+- New `globcolour` variants: near real time (`nrt`, `gapfree_nrt`,
+  `olci_nrt`) and OLCI at 300 m (`olci_300m`, `olci_300m_nrt`).
+- Products too large to download whole (`require_bbox`, the 300 m
+  variants) need a bounding box, always download only the box, and warn or
+  refuse above `warn_box_cells` and `max_box_cells` grid cells.  New
+  method `check_box_size()`.
+- Near-real-time files that the server still rewrites are downloaded again
+  when they get old (settings `provisional` and `refresh`; on for the
+  `duacs` and `globcolour` NRT variants).
+- Copernicus datasets without a subset service are read one region at a
+  time from their original files over HTTP
+  (`seagrid.download.copernicus.read_box`): only the chunks covering the
+  box are transferred.  Sources with `method = "subset"` switch to it
+  automatically.  This restores the reprocessed daily `chlor_a` and
+  phytoplankton groups of `globcolour` (Copernicus dropped their subset
+  service in 2026-12) and gives `olci_300m` its daily Rrs and monthly
+  chlorophyll.  New optional dependency `h5py` (with `h5netcdf` and
+  `fsspec`) for speed; without it netCDF4 reads the files, ten times slower.
+- Files that seagrid generates itself are Zarr stores (format 2, readable
+  by zarr-python 2 and 3): 8-day and monthly means built from daily files
+  and climatologies, which were netCDF.  Means and climatologies cached as
+  `.nc` by earlier versions are still used.
+- The `gapfree` variant of `globcolour` starts on 1997-09-06.
+- **Fixed:** `check_remote` of Copernicus sources with `method = "subset"`
+  (`globcolour`, `duacs`, `glorys_phy`) asks the subset service, which is
+  what they download from, instead of listing original files (which in
+  near-real-time datasets cover other dates).
+- **Fixed:** the reprocessed GlobColour monthly range ended a month too late
+  for most of each month (`"-35D"`, now `"-65D"`).
+- The full tests download only a small box from sources whose server can
+  send one (`oc_cci` no longer needs `SEAGRID_TEST_LARGE`).
+
 ## 2.7.0 (2026-12-06)
 
 - New source `globcolour`: Copernicus-GlobColour merged ocean colour, 4 km,

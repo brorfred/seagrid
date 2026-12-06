@@ -246,6 +246,21 @@ def _source_variants() -> list:
     return out
 
 
+def _data_var(src, timetype: str) -> str | None:
+    """Return a variable with *timetype* files (GlobColour lacks some)."""
+    from seagrid.sources.families import CopernicusSource
+
+    if not (isinstance(src, CopernicusSource) and src.settings.get("variables")):
+        return None
+    for var in src.data_vars:
+        try:
+            src._dataset(timetype, var)
+        except ValueError:
+            continue
+        return var
+    return None
+
+
 @pytest.mark.parametrize(("name", "variant"), _source_variants())
 def test_every_source_is_configured(name, variant):
     import seagrid
@@ -261,9 +276,11 @@ def test_every_source_is_configured(name, variant):
         assert first <= last
     for tt in src.native_timetypes:
         dtm = None if tt == "static" else src.dtm_vec(tt)[-1]
-        assert src.filename(dtm, timetype=tt)
-        assert str(src.local_path(dtm, timetype=tt)).startswith(str(src.datadir()))
-        assert src.remote_url(dtm, timetype=tt)
+        var = _data_var(src, tt)
+        assert src.filename(dtm, var, timetype=tt)
+        path = src.local_path(dtm, var, timetype=tt)
+        assert str(path).startswith(str(src.datadir()))
+        assert src.remote_url(dtm, var, timetype=tt)
     # Sources without a grid setting read the grid from a data file, and
     # model sources build theirs from downloaded data: neither is checked here.
     if hasattr(src, "grid_definition"):

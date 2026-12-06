@@ -15,10 +15,12 @@ Class                       Used for
 
 from __future__ import annotations
 
+import logging
 import pathlib
 from collections.abc import Mapping
 from typing import Any, ClassVar
 
+import numpy as np
 import pandas as pd
 import xarray as xr
 
@@ -27,6 +29,8 @@ from seagrid.download import http, obpg, opendap
 from seagrid.download.errors import DownloadError
 from seagrid.sources.base import DataSource, rename_vars
 from seagrid.typing import DatetimeLike
+
+log = logging.getLogger(__name__)
 
 __all__ = [
     "CopernicusSource",
@@ -213,6 +217,10 @@ class OBPGSource(DataSource, register=False):
         return grids.nasa_l3(resolution or "4km")
 
 
+#: Copernicus datasets found to have no subset service in this session.
+_NO_SUBSET_SERVICE: set[str] = set()
+
+
 class CopernicusSource(DataSource, register=False):
     """Copernicus Marine products, as original files or as subsets.
 
@@ -227,14 +235,20 @@ class CopernicusSource(DataSource, register=False):
         ``%Y%m%d``.
     ``file_filter``
         strftime format of the server-side file filter, default
-        ``filestamp_format``.  It may contain wildcards, e.g.
+        ``filestamp_format``.  With ``method = "subset"`` it is used only for
+        datasets without a subset service (see below).  It may contain
+        wildcards, e.g.
         ``"SMOC_%Y%m%d_R*"`` for files whose names include a run date; the
         matching server file is then stored under the ``filestamp`` name.
     ``method``
         ``"files"`` (the default: download original files) or ``"subset"``
         (write one Zarr store per time step with
         :func:`seagrid.download.copernicus.subset`, using ``data_vars`` and
-        ``depth_bounds``).
+        ``depth_bounds``).  Some datasets have no subset service; for them
+        ``"subset"`` reads the region from the original file matching
+        ``file_filter`` over HTTP instead
+        (:func:`seagrid.download.copernicus.read_box`), and
+        :meth:`check_remote` lists the original files.
     ``username``, ``password``
         Optional, in ``.secrets.toml``; default the ``copernicusmarine
         login`` credentials.
@@ -275,14 +289,11 @@ class CopernicusSource(DataSource, register=False):
         dv = data_var or self.default_data_var
         if dv not in table or dv not in self.data_vars:
             raise ValueError(
-                f"{self.name}{self._variant_label()} has no variable {dv!r}; "
+                f"{self._label()} has no variable {dv!r}; "
                 f"variables: {', '.join(self.data_vars)}"
             )
         group, name = table[dv]
         return str(group), str(name)
-
-    def _variant_label(self) -> str:
-        return f" (variant {self.variant!r})" if self.variant else ""
 
     def _dataset(
         self, timetype: str, data_var: str | None = None
@@ -306,7 +317,7 @@ class CopernicusSource(DataSource, register=False):
             group = ids.get(var[0]) if isinstance(ids, Mapping) else None
             have = ", ".join(group) if isinstance(group, Mapping) else "none"
             raise ValueError(
-                f"{self.name}{self._variant_label()} has no {timetype!r} "
+                f"{self._label()} has no {timetype!r} "
                 f"{data_var or self.default_data_var}; time types: {have}"
             )
         version = pick("dataset_version")
@@ -371,26 +382,42 @@ class CopernicusSource(DataSource, register=False):
         user, pwd = self._credentials()
         progress = bool(self.settings.get("progress", False))
         if self.settings.get("method", "files") == "subset":
-            depth = self.settings.get("depth_bounds")
             lat_bounds = lon_bounds = None
             if self._subset_download(timetype):
                 lat_bounds, lon_bounds = self._download_bounds(resolution)
-            return download.copernicus.subset(
+            if dataset_id not in _NO_SUBSET_SERVICE:
+                depth = self.settings.get("depth_bounds")
+                try:
+                    return download.copernicus.subset(
+                        dataset_id,
+                        dest,
+                        variables=self._subset_vars(data_var),
+                        start=dtm,
+                        lat_bounds=lat_bounds,
+                        lon_bounds=lon_bounds,
+                        depth_bounds=tuple(depth) if depth else None,
+                        dataset_version=version,
+                        coordinates_selection_method=str(
+                            self.settings.get("coordinates_selection_method", "inside")
+                        ),
+                        username=user,
+                        password=pwd,
+                        force=True,
+                        progress=progress,
+                    )
+                except download.copernicus.NoSubsetService:
+                    self._note_no_subset(dataset_id)
+            return download.copernicus.read_box(
                 dataset_id,
                 dest,
+                filter=self._filter(dtm, timetype),
                 variables=self._subset_vars(data_var),
-                start=dtm,
                 lat_bounds=lat_bounds,
                 lon_bounds=lon_bounds,
-                depth_bounds=tuple(depth) if depth else None,
                 dataset_version=version,
-                coordinates_selection_method=str(
-                    self.settings.get("coordinates_selection_method", "inside")
-                ),
                 username=user,
                 password=pwd,
                 force=True,
-                progress=progress,
             )
         files = download.copernicus.get_files(
             dataset_id,
@@ -418,6 +445,15 @@ class CopernicusSource(DataSource, register=False):
                 )
         return dest
 
+    def _note_no_subset(self, dataset_id: str) -> None:
+        """Remember (for this session) that *dataset_id* has no subset service."""
+        _NO_SUBSET_SERVICE.add(dataset_id)
+        log.info(
+            "%s: %s has no subset service; reading regions from its original files",
+            self.name,
+            dataset_id,
+        )
+
     def _can_subset_download(self, timetype: str) -> bool:
         """Only ``method = "subset"`` can ask the server for a region."""
         return self.settings.get("method", "files") == "subset"
@@ -431,6 +467,27 @@ class CopernicusSource(DataSource, register=False):
     ) -> bool:
         dataset_id, version = self._dataset(timetype, data_var)
         user, pwd = self._credentials()
+        if (
+            self.settings.get("method", "files") == "subset"
+            and dataset_id not in _NO_SUBSET_SERVICE
+        ):
+            # What subset() downloads from; the original files may differ.
+            names = self._subset_vars(data_var)
+            full = self.grid(resolution, full=True)
+            lat = float(np.nanmedian(np.asarray(full.lat)))
+            lon = float(np.nanmedian(np.asarray(full.lon)))
+            try:
+                return download.copernicus.covers(
+                    dataset_id,
+                    dtm,
+                    variable=names[0] if names else None,
+                    point=(lat, lon),
+                    dataset_version=version,
+                    username=user,
+                    password=pwd,
+                )
+            except download.copernicus.NoSubsetService:
+                self._note_no_subset(dataset_id)
         return download.copernicus.exists(
             dataset_id,
             filter=self._filter(dtm, timetype),

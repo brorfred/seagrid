@@ -24,20 +24,21 @@ it is decided, and delete it here when it is done.
   For sources with `land_from = "flags"` or `"nan"` this opens one whole
   time step, even with `subset_download`.  A box padded by a margin
   (e.g. 500 km) would avoid the global file.
-- **Smaller downloads in the full tests.**  The sources in
-  `LARGE_DOWNLOADS` (`tests/full/test_sources.py`) that can subset
-  (`oc_cci`, the Copernicus subset sources) could be tested with a small
-  box and `subset_download`, so they run without `SEAGRID_TEST_LARGE`.
+- **Smaller downloads in the full tests.**  Sources whose server can send
+  a region are now tested with a small box (`TEST_BOX`).  The Copernicus
+  sources with original files (`smoc`, `cmems_globgc`, `glorys_carb`)
+  could switch to `method = "subset"` in the tests, so they too run
+  without `SEAGRID_TEST_LARGE`.
 
 ## Sources and servers
 
-- **GlobColour, more of it** (left out of the first version, 2026-12-04):
-  the near-real-time products (OCEANCOLOUR_GLO_BGC_L3_NRT_009_101,
-  _L4_NRT_009_102) as an `nrt` variant; the OLCI 300 m datasets (a 64800 ×
-  32400 grid, usable only with a box and `subset_download`); the
-  `<VAR>_uncertainty` and `flags` variables; and the region products
-  (Atlantic, Arctic, Mediterranean, Baltic, Black Sea).
-
+- **GlobColour, more of it** (2026-12-06): the `<VAR>_uncertainty` and
+  `flags` variables; the region products (Atlantic, Arctic, Mediterranean,
+  Baltic, Black Sea).  The NRT variants cover a fixed
+  rolling window (`-20D`): if Copernicus keeps longer NRT archives in the
+  newest dataset versions, widen it.
+- **DUACS:** the monthly reprocessed dataset (`..._P1M-m`, `sla` only) is
+  not used; monthly means are built from daily files.
 - **ecco2:** `apdrc.soest.hawaii.edu/dods` returns 404 since 2026-11-21
   (`KNOWN_UNAVAILABLE`).  Find where ECCO2 cube92 is served now, or retire
   the remote source and keep reading local copies.

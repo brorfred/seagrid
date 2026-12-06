@@ -10,7 +10,7 @@ Examples
 --------
 >>> from seagrid.download import optional
 >>> sorted(optional.PACKAGES)
-['copernicusmarine', 'earthaccess', 'eumdac', 'pyhdf']
+['copernicusmarine', 'earthaccess', 'eumdac', 'h5py', 'pyhdf']
 >>> isinstance(optional.status(), dict)
 True
 """
@@ -25,13 +25,18 @@ __all__ = ["PACKAGES", "missing", "status"]
 PACKAGES: dict[str, str] = {
     "copernicusmarine": (
         "the Copernicus Marine sources "
-        "(cmems_globgc, glorys_carb, glorys_phy, ostia, smoc)"
+        "(cmems_globgc, duacs, globcolour, glorys_carb, glorys_phy, ostia, smoc)"
     ),
     "earthaccess": (
         "the NASA Earthdata sources (avhrr, modis_a, mur25, olci, seawifs, viirs)"
     ),
     "eumdac": "the EUMETSAT Data Store back end (seagrid.download.eumetsat)",
     "pyhdf": "seagrid.sources.pp.cafe.read_hdf4 (HDF4 files with pyhdf)",
+    "h5py": (
+        "fast region reads of Copernicus original files "
+        "(seagrid.download.copernicus.read_box; without it netCDF4 is used, "
+        "about ten times slower)"
+    ),
 }
 
 

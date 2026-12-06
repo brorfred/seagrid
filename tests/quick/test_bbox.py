@@ -151,7 +151,7 @@ def test_call_bounds_override_the_box(tmp_path):
 def test_monthly_mean_is_built_on_the_box(tmp_path):
     src = source("acspo", tmp_path, dtm_max="2020-03-01", **BOX)
     path = src.local_path("2020-01-01", timetype="monthly")
-    assert path.name.endswith("_N30-N60_W40-E0.nc")
+    assert path.name.endswith("_N30-N60_W40-E0.zarr")
     with patch("seagrid.sources.base.http.fetch", side_effect=fake_http):
         ds = src.open_dataset("2020-01-01", timetype="monthly")
     assert ds.sizes["lat"] == 3 and ds.sizes["lon"] == 4
@@ -269,7 +269,7 @@ def test_climatology_cache_name_has_the_box(tmp_path):
     path = climatology.cache_path(
         src, "sst", GRID, "monthly", "mean", pd.Timestamp("2020"), pd.Timestamp("2021")
     )
-    assert path.name.endswith("_N30-N60_W40-E0.nc")
+    assert path.name.endswith("_N30-N60_W40-E0.zarr")
 
 
 # -- source modules ---------------------------------------------------------------

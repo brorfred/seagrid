@@ -280,6 +280,19 @@ def test_open_mfdataset(src):
     )
 
 
+def test_old_netcdf_mean_is_still_used(src):
+    # Means cached by seagrid < 2.8 are netCDF; they are not rebuilt.
+    path = src.local_path("2020-03-10", timetype="monthly")
+    assert path.suffix == ".zarr"
+    legacy = path.with_suffix(".nc")
+    legacy.parent.mkdir(parents=True, exist_ok=True)
+    old = src.open_dataset("2020-01-03").isel(time=0, drop=True)
+    old.assign_coords(time=np.datetime64("2020-03-01")).to_netcdf(legacy)
+    assert src.local_path("2020-03-10", timetype="monthly") == legacy
+    assert src.download("2020-03-10", timetype="monthly") == legacy
+    assert not path.exists()
+
+
 def test_monthly_mean_from_daily(src):
     ds = src.open_dataset("2020-02-10", timetype="monthly")
     days = np.arange(1, 30)  # February 2020
@@ -296,7 +309,7 @@ def test_monthly_mean_from_daily(src):
     assert ds.sst.attrs["units"] == "degree_Celsius"
     # The mean is cached.
     path = src.local_path("2020-02-10", timetype="monthly")
-    assert path.is_file()
+    assert path.suffix == ".zarr" and path.is_dir()
     assert src.download("2020-02-20", timetype="monthly") == path
 
 

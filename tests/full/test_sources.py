@@ -43,7 +43,6 @@ KNOWN_UNAVAILABLE: dict[str, str] = {
 #: Downloads of about 100 MB or more per file; run with SEAGRID_TEST_LARGE=1.
 LARGE_DOWNLOADS: dict[str, str] = {
     "acspo": "~460 MB per day",
-    "oc_cci": "~150 MB per day",
     "smoc": "~1 GB per day",
     "cmems_globgc": "~400 MB per day",
     "glorys_carb": "~150 MB per day",
@@ -52,6 +51,41 @@ LARGE_DOWNLOADS: dict[str, str] = {
     "glorys": "~2.6 GB per variable and day",
     "ecco2": "~200 MB per variable and day",
 }
+
+
+#: Box downloaded by sources whose server can send a region (see _source).
+TEST_BOX = {"latmin": 40, "latmax": 41, "lonmin": -30, "lonmax": -29}
+
+
+def _source(name, variant, timetype, **kw):
+    """Return the source, with :data:`TEST_BOX` if its server can send a region.
+
+    Products too large to download whole (``require_bbox``) need a box, and
+    for the others it keeps the download small.
+    """
+    src = seagrid.get_source(name, variant, **kw)
+    if src.supports_bbox and src._can_subset_download(timetype):
+        src = seagrid.get_source(name, variant, subset_download=True, **TEST_BOX, **kw)
+    return src
+
+
+def _data_var(src, timetype: str) -> str | None:
+    """Return a variable that exists in *timetype* files of *src*.
+
+    Sources with variables in several datasets (``variables``, e.g.
+    GlobColour) may lack the default variable in some time types.
+    """
+    from seagrid.sources.families import CopernicusSource
+
+    if not (isinstance(src, CopernicusSource) and src.settings.get("variables")):
+        return None
+    for var in src.data_vars:
+        try:
+            src._dataset(timetype, var)
+        except ValueError:
+            continue
+        return var
+    return None
 
 
 def _has_files(path: pathlib.Path) -> bool:
@@ -124,7 +158,9 @@ def _edges(src, timetype: str) -> tuple[pd.Timestamp, pd.Timestamp]:
     return steps[0], steps[-1]
 
 
-def _newest_available(src, timetype: str, resolution: str | None) -> pd.Timestamp:
+def _newest_available(
+    src, timetype: str, resolution: str | None, data_var: str | None = None
+) -> pd.Timestamp:
     """Return the last time step, or for rolling archives the newest one found.
 
     Rolling archives (those with a ``latency``) have gaps near their end
@@ -137,7 +173,9 @@ def _newest_available(src, timetype: str, resolution: str | None) -> pd.Timestam
     if not src.settings.get("latency"):
         return last
     for candidate in src.dtm_vec(timetype, first, last)[-ROLLING_STEPS:][::-1]:
-        if src.check_remote(candidate, timetype=timetype, resolution=resolution):
+        if src.check_remote(
+            candidate, data_var, timetype=timetype, resolution=resolution
+        ):
             return candidate
     return last
 
@@ -160,10 +198,11 @@ def test_time_range_on_server(name, variant, timetype, resolution, edge):
             f"{src.remote_url(None, timetype='static')} not found"
         )
         return
+    var = _data_var(src, timetype)
     dtm = _edges(src, timetype)[0 if edge == "first" else 1]
     if edge == "last":
-        dtm = _newest_available(src, timetype, resolution)
-    assert src.check_remote(dtm, timetype=timetype, resolution=resolution), (
+        dtm = _newest_available(src, timetype, resolution, var)
+    assert src.check_remote(dtm, var, timetype=timetype, resolution=resolution), (
         f"{src.remote_url(dtm, timetype=timetype, resolution=resolution)} not found: "
         f"check dtm_min/dtm_max of [{name}] in settings_template.toml"
     )
@@ -174,11 +213,13 @@ def test_download_open_and_grid(name, variant, timetype, resolution, tmp_path):
     src = seagrid.get_source(name, variant)
     _prepare(src, download=True)
     if not isinstance(src, LocalSource):
-        src = seagrid.get_source(name, variant, datadir=str(tmp_path / name))
-    dtm = _newest_available(src, timetype, resolution)
-    ds = src.open_dataset(dtm, timetype=timetype, resolution=resolution)
+        src = _source(name, variant, timetype, datadir=str(tmp_path / name))
+    var = _data_var(src, timetype)
+    dtm = _newest_available(src, timetype, resolution, var)
+    ds = src.open_dataset(dtm, var, timetype=timetype, resolution=resolution)
     assert isinstance(ds, xr.Dataset) and len(ds.data_vars) > 0
-    assert src.local_path(dtm, timetype=timetype, resolution=resolution).exists()
+    path = src.local_path(dtm, var, timetype=timetype, resolution=resolution)
+    assert path.exists()
     grid = src.grid(resolution)
     if hasattr(src, "grid_definition"):
         # Model sources: the grid comes from the cell metrics, on T-cells.

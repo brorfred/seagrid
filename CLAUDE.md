@@ -8,7 +8,9 @@ and primary production products (VGPM, Eppley, CbPM, CAFE, S05, PSM).
 
 The **2.5 refactoring** (phases 1–8) is done and released (2.5.0 on
 2026-11-30, then 2.5.1 and 2.5.2 on PyPI); 2.6.0 (2026-12-04) added
-bounding boxes, 2.7.0 (2026-12-06) the `globcolour` source and every Rrs band. Work continues on branch `devel` (it replaced `2_5`), which
+bounding boxes, 2.7.0 (2026-12-06) the `globcolour` source and every Rrs band,
+2.8.0 (2026-12-06) `duacs`, GlobColour NRT and 300 m, box limits, NRT
+refresh, reads from original files and Zarr for generated files. Work continues on branch `devel` (it replaced `2_5`), which
 is fast-forwarded into `master`. The plan, inventory and decisions are
 in `docs/dev/refactor_2_5.md`. Read it before changing package structure,
 and keep it and this file updated when a decision changes. The decisions in
@@ -92,6 +94,9 @@ importable, and must not be collected by pytest (`testpaths = ["tests"]`).
   with uv's `exclude-dependencies`; `import seagrid` and every other source
   must still work (`tests/quick/test_optional_packages.py`,
   `tests/install/test_package.py::test_wheel_installs_clean`).
+- `h5py` (with `h5netcdf` and `fsspec[http]`) is optional too: without it
+  `copernicus.read_box` falls back to netCDF4's byte-range reads (ten
+  times slower) instead of raising.
 - **Not dependencies:** satpy, scikit-learn, haversine, keyring. `shapely`
   (polygon rasterizing) and `pyshp` (shapefiles) are.
 
@@ -237,8 +242,23 @@ Decided 2026-12-04 (`docs/dev/refactor_2_5.md`, decision 10):
 - `ModelSource` (`glorys`, `ecco2`, `scrippsgog`) has `supports_bbox =
   False`: it ignores the settings and refuses `bbox`; tracmass needs global
   `i`/`j` and cuts regions itself.
+- Products too large to download whole set `require_bbox = true` (the
+  GlobColour OLCI 300 m variants): downloading without a box raises
+  `ValueError`, the box is always fetched alone (as if `subset_download`),
+  and `check_box_size()` (called before every fetch) warns above
+  `warn_box_cells` and raises above `max_box_cells`.
 - Boxes across the dateline (`lonmin > lonmax`) raise `ValueError`; they
   are on `TODO.md`.
+
+### Near-real-time files
+
+Products whose latest days are rewritten on the server (DUACS NRT,
+GlobColour NRT) set `provisional` (e.g. `"7D"`) and `refresh` (default
+`"12h"`): a cached native or derived file of a time step within
+`provisional` of today is downloaded or built again when its mtime is older
+than `refresh` (`download` stamps the mtime after each fetch).  Rolling NRT
+archives use relative `dtm_min` (`"-20D"`): copernicusmarine uses the newest
+dataset version, which may hold only the last weeks.
 
 ### Geographic fields and Longhurst provinces
 
@@ -324,6 +344,14 @@ properties), all with `cache=True`:
   conversions recorded in `ds.attrs["seagrid_history"]`.
 - No work at import time: no `mkdir`, no network, no opening files. Create
   directories when writing to them.
+- Files seagrid generates itself (derived means, climatologies, geographic
+  fields, subsets) are Zarr, written with `sources.base.write_zarr` (format
+  2, encodings dropped).  Downloaded originals keep their format; model
+  caches read by tracmass keep theirs.
+- Copernicus `method = "subset"` falls back to `copernicus.read_box` (a
+  region of the original file over HTTP, matched by `file_filter`) for
+  datasets whose subset request raises `NoSubsetService`; `check_remote`
+  then lists the original files.
 - Never mutate global settings to switch product variants (no
   `settings.setenv(...)` inside a source). Variants (NRT vs reprocessed,
   daily vs monthly product IDs) are sub-tables of the source's settings
