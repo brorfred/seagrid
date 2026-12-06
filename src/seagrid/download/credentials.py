@@ -50,7 +50,7 @@ class Provider:
 PROVIDERS: dict[str, Provider] = {
     "copernicus": Provider(
         "Copernicus Marine",
-        ("cmems_globgc", "glorys_carb", "glorys_phy", "ostia", "smoc"),
+        ("cmems_globgc", "globcolour", "glorys_carb", "glorys_phy", "ostia", "smoc"),
         "https://data.marine.copernicus.eu/register",
     ),
     "earthdata": Provider(
@@ -209,7 +209,7 @@ def report(found: dict[str, str | None] | None = None) -> str:
     >>> print(report({"copernicus": None, "earthdata": "~/.netrc",
     ...               "mercator": None}))  # doctest: +ELLIPSIS
     Credentials (needed only for these sources; all others are open):
-      Copernicus Marine  missing  cmems_globgc, glorys_carb, glorys_phy, ostia, smoc
+      Copernicus Marine  missing  cmems_globgc, globcolour, ..., smoc
       NASA Earthdata     found    avhrr, modis_a, ... (~/.netrc)
       Mercator Ocean     missing  glorys
     How to set them up: https://brorfred.github.io/seagrid/...

@@ -17,7 +17,8 @@ SENSOR_PREFIX : dict
 CMR_PREFIX : dict
     Prefix of the CMR collection short names of each sensor.
 PRODUCTS : dict
-    ``data_var -> (suite, product)``.
+    ``data_var -> (suite, product)``.  Remote-sensing reflectances
+    ``Rrs_<nm>`` (any band) are in the ``RRS`` suite and not listed.
 TIMETYPE_CODE : dict
     Canonical time type -> OB.DAAC period code.
 GETFILE_URL : str
@@ -25,6 +26,8 @@ GETFILE_URL : str
 """
 
 from __future__ import annotations
+
+import re
 
 import pandas as pd
 
@@ -106,10 +109,14 @@ def _sensor(sensor: str) -> str:
 def product(data_var: str) -> tuple[str, str]:
     """Return the ``(suite, product)`` names of a variable.
 
+    The product name is also the variable's name in the file.
+
     Parameters
     ----------
     data_var : str
-        seagrid variable name, e.g. ``"chlor_a"`` or ``"kd_490"``.
+        seagrid variable name, e.g. ``"chlor_a"``, ``"kd_490"`` or a
+        remote-sensing reflectance ``"Rrs_443"`` (the bands differ by
+        sensor; see the ``data_vars`` setting of each source).
 
     Returns
     -------
@@ -119,13 +126,24 @@ def product(data_var: str) -> tuple[str, str]:
     Raises
     ------
     ValueError
-        If *data_var* is not in :data:`PRODUCTS`.
+        If *data_var* is neither in :data:`PRODUCTS` nor ``Rrs_<nm>``.
+
+    Examples
+    --------
+    >>> product("kd_490")
+    ('KD', 'Kd_490')
+    >>> product("Rrs_443")
+    ('RRS', 'Rrs_443')
     """
+    band = re.fullmatch(r"rrs_(\d{3})", data_var.lower())
+    if band:
+        return "RRS", f"Rrs_{band.group(1)}"
     try:
         return PRODUCTS[data_var.lower()]
     except KeyError:
         raise ValueError(
-            f"Unknown OB.DAAC variable {data_var!r}; use one of {', '.join(PRODUCTS)}"
+            f"Unknown OB.DAAC variable {data_var!r}; use Rrs_<nm> or one of "
+            f"{', '.join(PRODUCTS)}"
         ) from None
 
 
@@ -275,6 +293,8 @@ def cmr_short_name(data_var: str, sensor: str = "MODIS") -> str:
     --------
     >>> cmr_short_name("par")
     'MODISA_L3m_PAR'
+    >>> cmr_short_name("Rrs_412", "OLCI")
+    'OLCIS3A_L3m_ERR_RRS'
     """
     key = _sensor(sensor)
     if key not in CMR_PREFIX:

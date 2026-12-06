@@ -16,7 +16,7 @@ their own (cloud storage, async HTTP, pydantic):
 
 | Package | Needed by |
 |---|---|
-| `copernicusmarine` | Copernicus Marine sources: `cmems_globgc`, `glorys_carb`, `glorys_phy`, `ostia`, `smoc` |
+| `copernicusmarine` | Copernicus Marine sources: `cmems_globgc`, `globcolour`, `glorys_carb`, `glorys_phy`, `ostia`, `smoc` |
 | `earthaccess` | NASA Earthdata sources: `avhrr`, `modis_a`, `mur25`, `olci`, `seawifs`, `viirs` |
 | `eumdac` | the EUMETSAT Data Store back end, `seagrid.download.eumetsat` |
 | `pyhdf` | `seagrid.sources.pp.cafe.read_hdf4` (the Ocean Productivity sources read their HDF4 files without it) |

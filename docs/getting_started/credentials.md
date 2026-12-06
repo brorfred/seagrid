@@ -5,7 +5,7 @@ free account, and seagrid needs your login for them:
 
 | Provider | Sources |
 |---|---|
-| [Copernicus Marine](#copernicus-marine) | `ostia`, `smoc`, `cmems_globgc` (GlobColour), `glorys_carb`, `glorys_phy` |
+| [Copernicus Marine](#copernicus-marine) | `ostia`, `smoc`, `cmems_globgc`, `globcolour`, `glorys_carb`, `glorys_phy` |
 | [NASA Earthdata](#nasa-earthdata) | `modis_a`, `viirs`, `seawifs`, `olci`, `avhrr`, `mur25` |
 | [Mercator Ocean](#mercator-ocean) | `glorys` (GLORYS12 on Mercator's THREDDS server) |
 
@@ -20,7 +20,7 @@ seagrid credentials
 
 ```text
 Credentials (needed only for these sources; all others are open):
-  Copernicus Marine  found    cmems_globgc, glorys_carb, glorys_phy, ostia, smoc (~/.copernicusmarine/.copernicusmarine-credentials)
+  Copernicus Marine  found    cmems_globgc, globcolour, glorys_carb, glorys_phy, ostia, smoc (~/.copernicusmarine/.copernicusmarine-credentials)
   NASA Earthdata     found    avhrr, modis_a, mur25, olci, seawifs, viirs (~/.netrc)
   Mercator Ocean     missing  glorys
 ```
@@ -39,7 +39,8 @@ readable only by you (`chmod 600`).
 
 ## Copernicus Marine
 
-Needed for `ostia`, `smoc`, `cmems_globgc` and `glorys_carb`.
+Needed for `ostia`, `smoc`, `cmems_globgc`, `globcolour`, `glorys_carb` and
+`glorys_phy`.
 
 1. **Create an account** at
    <https://data.marine.copernicus.eu/register>.  The account is free.

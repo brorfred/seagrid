@@ -307,3 +307,7 @@ class TestNewInterface:
         assert not earthdata.exists(
             "MODISA_L3m_CHL", "AQUA_MODIS.20100102.nc", "2010-01-02"
         )
+        # Searched by name: busy collections list too many granules per month.
+        assert (
+            mock_search.call_args.kwargs["granule_name"] == "*AQUA_MODIS.20100102.nc*"
+        )

@@ -14,13 +14,13 @@ coordinates, latitude ascending, longitude in -180 to 180, and SST in °C.
 
 Supported products:
 
-- **Ocean colour:** MODIS, VIIRS, SeaWiFS, OLCI, OC-CCI
+- **Ocean colour:** MODIS, VIIRS, SeaWiFS, OLCI, OC-CCI, Copernicus-GlobColour
 - **Sea surface temperature:** OSTIA, ACSPO, AVHRR OI, MUR
 - **Ocean models:** SMOC, CMEMS BGC, MIMOC, the GLORYS12 reanalysis on its
   regular grid, and GLORYS12, ECCO2 and the Scripps Gulf of Guinea run on
   their own grids (used by tracmass)
-- **Primary production:** VGPM, Eppley-VGPM, CbPM, CAFE (Oregon State) and
-  the BICEP product of Kulk et al. (2020)
+- **Primary production:** VGPM, Eppley-VGPM, CbPM, CAFE (Oregon State),
+  the BICEP product of Kulk et al. (2020) and Copernicus-GlobColour
 - **Static fields:** bathymetry (GEBCO) and Longhurst biogeographical
   provinces
 
@@ -148,7 +148,8 @@ nwa.bbox = (35, 50, -30, -10)           # (latmin, latmax, lonmin, lonmax)
 nwa.bbox = None                         # the whole globe again
 ```
 
-With `subset_download = true`, Copernicus Marine subsets (`glorys_phy`)
+With `subset_download = true`, Copernicus Marine subsets (`glorys_phy`,
+`globcolour`)
 and OPeNDAP sources (`oc_cci`) download only the box, into files with the
 box in their names (`glorys12_my_201006_N30-N60_W40-E0.zarr`). Other
 sources download whole files and cut out the box when they are opened.

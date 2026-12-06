@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.7.0 (2026-12-06)
+
+- New source `globcolour`: Copernicus-GlobColour merged ocean colour, 4 km,
+  daily (L3) and monthly (L4), from 1997-09.  Chlorophyll and phytoplankton
+  groups, five Rrs bands, `kd_490`, `zsd`, `spm`, `bbp`, `cdm`, `poc`,
+  `doc` and primary production (`pp`, monthly), under SeaDAS names.
+  Variants `gapfree` (daily gap-free L4 `chlor_a`, `kd_490`, `zsd`) and
+  `olci` (OLCI alone, eleven Rrs bands).  Downloaded as one-variable
+  Copernicus Marine subsets, so `subset_download` fetches only the box.
+- `CopernicusSource` can serve products whose variables are spread over
+  several datasets: a `variables` setting maps each variable to its
+  dataset group and name in the dataset, and `dataset_id` becomes a table
+  by group.  `filestamp` may use `{data_var}`.
+- The stale `[globcolour]` template section (it pointed at OSTIA) is
+  replaced by the new source's settings.
+- Every remote-sensing reflectance band in the archives is a variable of
+  the ocean-colour sources, named as in SeaDAS (`Rrs_443`): MODIS-Aqua
+  (10 bands), VIIRS Suomi-NPP and NOAA-20 (5 each, different bands),
+  SeaWiFS (6), OLCI Sentinel-3A/B (11), and OC-CCI and its local copy (6).
+  `seagrid.download.obpg.product` accepts any `Rrs_<nm>`.  The bands were
+  checked in NASA CMR and on the OC-CCI server.
+- **Fixed:** OB.DAAC variables whose name in the file differs from
+  seagrid's (`kd_490` is `Kd_490`, `flh` is `nflh`, `zeu` is `Zeu_lee`)
+  raised `KeyError` in `open_dataset` and were never taken as cached; they
+  are now renamed to the seagrid name.
+- **Fixed:** `check_remote` of NASA Earthdata sources searched only the
+  first 200 granules of the period and missed files of busy collections
+  (all OB.DAAC `RRS` bands); it now searches by file name.
+
 ## 2.6.0 (2026-12-04)
 
 ### Regions: a bounding box per source or per project

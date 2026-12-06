@@ -28,6 +28,7 @@ BUILTIN_MODULES: dict[str, str] = {
     "viirs": "seagrid.sources.ocean_colour.viirs",
     "seawifs": "seagrid.sources.ocean_colour.seawifs",
     "olci": "seagrid.sources.ocean_colour.olci",
+    "globcolour": "seagrid.sources.ocean_colour.globcolour",
     "smoc": "seagrid.sources.model.smoc",
     "cmems_globgc": "seagrid.sources.model.cmems_globgc",
     "glorys_carb": "seagrid.sources.model.glorys_carb",

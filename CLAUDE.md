@@ -8,7 +8,7 @@ and primary production products (VGPM, Eppley, CbPM, CAFE, S05, PSM).
 
 The **2.5 refactoring** (phases 1–8) is done and released (2.5.0 on
 2026-11-30, then 2.5.1 and 2.5.2 on PyPI); 2.6.0 (2026-12-04) added
-bounding boxes. Work continues on branch `devel` (it replaced `2_5`), which
+bounding boxes, 2.7.0 (2026-12-06) the `globcolour` source and every Rrs band. Work continues on branch `devel` (it replaced `2_5`), which
 is fast-forwarded into `master`. The plan, inventory and decisions are
 in `docs/dev/refactor_2_5.md`. Read it before changing package structure,
 and keep it and this file updated when a decision changes. The decisions in

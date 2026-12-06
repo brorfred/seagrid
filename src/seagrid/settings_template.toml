@@ -68,7 +68,9 @@ dtm_min = "1998-01-01"
 dtm_max = "2020-12-31"
 thredds_host = "https://www.oceancolour.org"
 thredds_path = "/thredds/dodsC/cci/v{version}-release/geographic/{timetype}/{data_var}/{year}/"
-data_vars = []
+# chlor_a from the CHLOR_A files, Rrs_<nm> from the RRS files (v6.0 bands,
+# checked over OPeNDAP on 2026-12-04).
+data_vars = ["chlor_a", "Rrs_412", "Rrs_443", "Rrs_490", "Rrs_510", "Rrs_560", "Rrs_665"]
 resolutions = ["4km"]
 timetypes = ["daily", "monthly"]
 version = "6.0"
@@ -76,7 +78,10 @@ datadir = "@format {this.basedatadir}/OC_CCI"
 grid = "nasa_l3_4km"
 
 # NASA OB.DAAC Level-3 mapped products (Earthdata login in ~/.netrc).
-# Archive extents checked in CMR on 2026-11-20.
+# Archive extents checked in CMR on 2026-11-20.  Remote-sensing reflectances
+# Rrs_<nm> (sr-1, the SeaDAS names) are in data_vars for every band in the
+# archive; the bands are the same for all time types and resolutions of a
+# sensor (checked in CMR on 2026-12-04).
 
 [modis_a]
 # MODIS-Aqua R2022.  The daily record ends on 2026-05-30.
@@ -84,7 +89,10 @@ dtm_min = "2002-07-04"
 dtm_max = "2026-05-30"
 # First and last date per time type, where they differ from dtm_min/dtm_max.
 time_ranges = { 8day = ["2002-07-04", "2026-05-17"], monthly = ["2002-07-01", "2026-04-30"] }
-data_vars = ["chlor_a", "kd_490", "par", "ipar", "sst"]
+data_vars = [
+    "chlor_a", "kd_490", "par", "ipar", "sst",
+    "Rrs_412", "Rrs_443", "Rrs_469", "Rrs_488", "Rrs_531", "Rrs_547", "Rrs_555", "Rrs_645", "Rrs_667", "Rrs_678",
+]
 resolutions = ["4km", "9km"]
 timetypes = ["daily", "8day", "monthly"]
 datadir = "@format {this.basedatadir}/MODIS"
@@ -97,7 +105,10 @@ dtm_min = "2012-01-02"
 dtm_max = "today"
 latency = "60D"
 time_ranges = { monthly = ["2012-01-01", "-110D"] }
-data_vars = ["chlor_a", "kd_490", "par", "ipar", "sst"]
+data_vars = [
+    "chlor_a", "kd_490", "par", "ipar", "sst",
+    "Rrs_410", "Rrs_443", "Rrs_486", "Rrs_551", "Rrs_671",
+]
 resolutions = ["4km", "9km"]
 timetypes = ["daily", "8day", "monthly"]
 datadir = "@format {this.basedatadir}/VIIRS"
@@ -108,6 +119,11 @@ grid = { 4km = "nasa_l3_4km", 9km = "nasa_l3_9km" }
 # VIIRS on NOAA-20 (JPSS-1).
 sensor = "NOAA20"
 dtm_min = "2017-12-13"
+# NOAA-20 VIIRS bands differ from those of Suomi-NPP.
+data_vars = [
+    "chlor_a", "kd_490", "par", "ipar", "sst",
+    "Rrs_411", "Rrs_445", "Rrs_489", "Rrs_556", "Rrs_667",
+]
 time_ranges = { monthly = ["2017-12-01", "-110D"] }
 datadir = "@format {this.basedatadir}/VIIRS_NOAA20"
 
@@ -115,7 +131,10 @@ datadir = "@format {this.basedatadir}/VIIRS_NOAA20"
 dtm_min = "1997-09-04"
 dtm_max = "2010-12-11"
 time_ranges = { monthly = ["1997-09-01", "2010-12-31"] }
-data_vars = ["chlor_a", "kd_490", "par", "poc", "pic"]
+data_vars = [
+    "chlor_a", "kd_490", "par", "poc", "pic",
+    "Rrs_412", "Rrs_443", "Rrs_490", "Rrs_510", "Rrs_555", "Rrs_670",
+]
 resolutions = ["9km"]
 timetypes = ["daily", "8day", "monthly"]
 datadir = "@format {this.basedatadir}/SeaWiFS"
@@ -128,7 +147,11 @@ dtm_min = "2016-04-25"
 dtm_max = "today"
 latency = "60D"
 time_ranges = { monthly = ["2016-04-01", "-140D"] }
-data_vars = ["chlor_a", "kd_490"]
+# Sentinel-3A and 3B have the same bands.
+data_vars = [
+    "chlor_a", "kd_490",
+    "Rrs_400", "Rrs_412", "Rrs_443", "Rrs_490", "Rrs_510", "Rrs_560", "Rrs_620", "Rrs_665", "Rrs_674", "Rrs_681", "Rrs_709",
+]
 resolutions = ["4km", "9km"]
 timetypes = ["daily", "8day", "monthly"]
 datadir = "@format {this.basedatadir}/OLCI"
@@ -143,15 +166,59 @@ time_ranges = { 8day = ["2018-05-17", "today"], monthly = ["2018-05-01", "-140D"
 datadir = "@format {this.basedatadir}/OLCI_S3B"
 
 [globcolour]
-dataset_id = "cmems_obs-oc_glo_bgc-plankton_nrt_l3-olci-300m_P1D"
-method = "copernicus-cli"
-dtm_min = "1998-01-01"
-dtm_max = "2020-12-31"
-dtm_freq = "1D"
-data_vars = ["sst"]
-datadir = "@format {this.basedatadir}/GHRSST/OSTIA"
-filestamp = "CMEMS_ostia"
+# Copernicus-GlobColour, merged multi-sensor ocean colour on a 4 km (1/24
+# degree) grid: daily L3 (OCEANCOLOUR_GLO_BGC_L3_MY_009_103, not gap-filled)
+# and monthly L4 (OCEANCOLOUR_GLO_BGC_L4_MY_009_104).  The variables are
+# spread over datasets by group: variables maps each seagrid name to
+# [group, name in the dataset], and dataset_id gives each group's dataset
+# per time type.  pp (primary production) is monthly only.  One Zarr store
+# per variable and time step, downloaded with copernicusmarine subset (so
+# subset_download fetches only the bounding box).  Checked 2026-12-04 (STAC
+# catalogue): daily from 1997-09-04 to 2026-11-26 (2026-11-09 for the
+# plankton groups), monthly from 1997-09 to 2026-10.
+method = "subset"
+coordinates_selection_method = "inside"
+dtm_min = "1997-09-04"
+dtm_max = "today"
+latency = "30D"
+time_ranges = { monthly = ["1997-09-01", "-35D"] }
 timetypes = ["daily", "monthly"]
+filestamp = "globcolour_{data_var}_{dtm}.zarr"
+filestamp_format = { daily = "%Y%m%d", monthly = "%Y%m" }
+# check_remote matches the original files: 20100601_..._P1D.nc and
+# 20100601-20100630_..._P1M.nc.
+file_filter = { daily = "%Y%m%d_", monthly = "%Y%m01-" }
+data_vars = [
+    "chlor_a", "diato", "dino", "green", "hapto", "micro", "nano", "pico",
+    "prochlo", "prokar",
+    "Rrs_412", "Rrs_443", "Rrs_490", "Rrs_555", "Rrs_670",
+    "kd_490", "zsd", "spm", "bbp", "cdm", "poc", "doc", "pp",
+]
+variables = { chlor_a = ["plankton", "CHL"], diato = ["plankton", "DIATO"], dino = ["plankton", "DINO"], green = ["plankton", "GREEN"], hapto = ["plankton", "HAPTO"], micro = ["plankton", "MICRO"], nano = ["plankton", "NANO"], pico = ["plankton", "PICO"], prochlo = ["plankton", "PROCHLO"], prokar = ["plankton", "PROKAR"], Rrs_400 = ["reflectance", "RRS400"], Rrs_412 = ["reflectance", "RRS412"], Rrs_443 = ["reflectance", "RRS443"], Rrs_490 = ["reflectance", "RRS490"], Rrs_510 = ["reflectance", "RRS510"], Rrs_555 = ["reflectance", "RRS555"], Rrs_560 = ["reflectance", "RRS560"], Rrs_620 = ["reflectance", "RRS620"], Rrs_665 = ["reflectance", "RRS665"], Rrs_670 = ["reflectance", "RRS670"], Rrs_674 = ["reflectance", "RRS674"], Rrs_681 = ["reflectance", "RRS681"], Rrs_709 = ["reflectance", "RRS709"], kd_490 = ["transp", "KD490"], zsd = ["transp", "ZSD"], spm = ["transp", "SPM"], bbp = ["optics", "BBP"], cdm = ["optics", "CDM"], poc = ["car", "POC"], doc = ["car", "DOC"], pp = ["pp", "PP"] }
+dataset_id = { plankton = { daily = "cmems_obs-oc_glo_bgc-plankton_my_l3-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-plankton_my_l4-multi-4km_P1M" }, reflectance = { daily = "cmems_obs-oc_glo_bgc-reflectance_my_l3-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-reflectance_my_l4-multi-4km_P1M" }, transp = { daily = "cmems_obs-oc_glo_bgc-transp_my_l3-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-transp_my_l4-multi-4km_P1M" }, optics = { daily = "cmems_obs-oc_glo_bgc-optics_my_l3-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-optics_my_l4-multi-4km_P1M" }, car = { daily = "cmems_obs-oc_glo_bgc-car_my_l3-multi-4km_P1D-m", monthly = "cmems_obs-oc_glo_bgc-car_my_l4-multi-4km_P1M-m" }, pp = { monthly = "cmems_obs-oc_glo_bgc-pp_my_l4-multi-4km_P1M" } }
+datadir = "@format {this.basedatadir}/CMEMS/GLOBCOLOUR"
+grid = { dlat = 0.041666666666666664 }
+# The L4 product; the daily L3 product is 10.48670/moi-00280.
+doi = "10.48670/moi-00281"
+
+# Daily gap-free (interpolated) L4 chlorophyll, kd_490 and zsd:
+# seagrid.get_source("globcolour", variant="gapfree").  Monthly as above.
+[globcolour.variants.gapfree]
+data_vars = ["chlor_a", "kd_490", "zsd"]
+dataset_id = { plankton = { daily = "cmems_obs-oc_glo_bgc-plankton_my_l4-gapfree-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-plankton_my_l4-multi-4km_P1M" }, transp = { daily = "cmems_obs-oc_glo_bgc-transp_my_l4-gapfree-multi-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-transp_my_l4-multi-4km_P1M" } }
+datadir = "@format {this.basedatadir}/CMEMS/GLOBCOLOUR/gapfree"
+
+# Sentinel-3 OLCI alone, 4 km, from 2016-04: all eleven Rrs bands.
+[globcolour.variants.olci]
+dtm_min = "2016-04-25"
+time_ranges = { monthly = ["2016-04-01", "-35D"] }
+data_vars = [
+    "chlor_a", "kd_490",
+    "Rrs_400", "Rrs_412", "Rrs_443", "Rrs_490", "Rrs_510", "Rrs_560",
+    "Rrs_620", "Rrs_665", "Rrs_674", "Rrs_681", "Rrs_709",
+]
+dataset_id = { plankton = { daily = "cmems_obs-oc_glo_bgc-plankton_my_l3-olci-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-plankton_my_l4-olci-4km_P1M" }, reflectance = { daily = "cmems_obs-oc_glo_bgc-reflectance_my_l3-olci-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-reflectance_my_l4-olci-4km_P1M" }, transp = { daily = "cmems_obs-oc_glo_bgc-transp_my_l3-olci-4km_P1D", monthly = "cmems_obs-oc_glo_bgc-transp_my_l4-olci-4km_P1M" } }
+datadir = "@format {this.basedatadir}/CMEMS/GLOBCOLOUR/olci"
 
 # --- Sea surface temperature ----------------------------------------------------
 
@@ -585,6 +652,8 @@ doi = "10.1002/jgrc.20122"
 [oc_cci_local]
 datadir = "/data/slow/OC-CCI/oceancolour.org/occci-v6.0/geographic/netcdf/{timetype}/all_products/{year}"
 filename = "ESACCI-OC-L3S-OC_PRODUCTS-MERGED-{period}_4km_GEO_PML_OCx_QAA-{date}-fv6.0.nc"
+# The all-products files also hold the IOPs (adg_, aph_, atot_, bbp_<nm>).
+data_vars = ["chlor_a", "kd_490", "Rrs_412", "Rrs_443", "Rrs_490", "Rrs_510", "Rrs_560", "Rrs_665"]
 dtm_min = "1998-01-01"
 dtm_max = "2022-12-31"
 timetypes = ["daily", "monthly"]

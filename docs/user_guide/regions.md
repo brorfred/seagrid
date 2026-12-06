@@ -79,7 +79,7 @@ subset_download = true
 
 | Sources | With `subset_download = true` |
 |---|---|
-| Copernicus Marine sources with `method = "subset"` (`glorys_phy`) | the box is passed to `copernicusmarine subset` |
+| Copernicus Marine sources with `method = "subset"` (`glorys_phy`, `globcolour`) | the box is passed to `copernicusmarine subset` |
 | OPeNDAP sources (`oc_cci`) | only the box is read from the server |
 | all others (NASA OB.DAAC, HTTP, Earthdata, Copernicus original files) | the whole file is downloaded, as without the setting (logged once) |
 

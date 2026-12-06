@@ -160,8 +160,14 @@ def exists(
     Returns
     -------
     bool
+
+    Notes
+    -----
+    The search is by granule name: collections such as the OB.DAAC ``RRS``
+    products list hundreds of granules in a month (every band, resolution
+    and period), so a search by time alone can miss the file.
     """
-    granules = search(short_name, start, end, count=200)
+    granules = search(short_name, start, end, granule_name=f"*{name}*", count=20)
     return any(name in link for g in granules for link in g.data_links())
 
 

@@ -31,6 +31,13 @@ it is decided, and delete it here when it is done.
 
 ## Sources and servers
 
+- **GlobColour, more of it** (left out of the first version, 2026-12-04):
+  the near-real-time products (OCEANCOLOUR_GLO_BGC_L3_NRT_009_101,
+  _L4_NRT_009_102) as an `nrt` variant; the OLCI 300 m datasets (a 64800 ×
+  32400 grid, usable only with a box and `subset_download`); the
+  `<VAR>_uncertainty` and `flags` variables; and the region products
+  (Atlantic, Arctic, Mediterranean, Baltic, Black Sea).
+
 - **ecco2:** `apdrc.soest.hawaii.edu/dods` returns 404 since 2026-11-21
   (`KNOWN_UNAVAILABLE`).  Find where ECCO2 cube92 is served now, or retire
   the remote source and keep reading local copies.

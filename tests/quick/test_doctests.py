@@ -26,6 +26,7 @@ MODULES = [
     "seagrid.sources.ocean_colour.viirs",
     "seagrid.sources.ocean_colour.seawifs",
     "seagrid.sources.ocean_colour.olci",
+    "seagrid.sources.ocean_colour.globcolour",
     "seagrid.sources.sst.ostia",
     "seagrid.sources.model.smoc",
     "seagrid.sources.model.cmems_globgc",

@@ -150,6 +150,18 @@ def test_obpg_errors():
         obpg.cmr_short_name("chlor_a", "AVHRR")
 
 
+def test_obpg_rrs_names():
+    assert obpg.product("Rrs_443") == ("RRS", "Rrs_443")
+    assert obpg.product("rrs_667") == ("RRS", "Rrs_667")
+    assert obpg.filename("2023-06-15", "Rrs_489", "MO", sensor="NOAA20") == (
+        "JPSS1_VIIRS.20230601_20230630.L3m.MO.RRS.Rrs_489.4km.nc"
+    )
+    assert obpg.cmr_short_name("Rrs_412", "SeaWiFS") == "SEAWIFS_L3m_RRS"
+    assert obpg.cmr_short_name("Rrs_709", "OLCIB") == "OLCIS3B_L3m_ERR_RRS"
+    with pytest.raises(ValueError, match="Rrs_<nm>"):
+        obpg.product("Rrs_44")
+
+
 def test_obpg_olci_names():
     assert obpg.cmr_short_name("chlor_a", "OLCI") == "OLCIS3A_L3m_ERR_CHL"
     assert obpg.cmr_short_name("kd_490", "OLCIB") == "OLCIS3B_L3m_ERR_KD"

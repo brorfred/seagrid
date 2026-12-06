@@ -22,6 +22,7 @@
    seagrid.viirs
    seagrid.seawifs
    seagrid.oc_cci
+   seagrid.globcolour
    seagrid.ostia
    seagrid.acspo
    seagrid.cmems_globgc

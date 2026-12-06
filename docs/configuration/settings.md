@@ -20,10 +20,11 @@ section; a source uses those that apply to its provider.
 | `archive` | HTTP sources: a ZIP on the server holding `filename` (extracted into `datadir`). |
 | `short_name` | Earthdata sources: the CMR collection, used to check that a file exists. |
 | `sensor` | NASA OB.DAAC sources: `MODIS`, `VIIRS`, `NOAA20`, `SeaWiFS`, `OLCI`, `OLCIB`, ... |
-| `dataset_id`, `dataset_version` | Copernicus Marine dataset.  May be a table per time type: `{ daily = "..._P1D-m", monthly = "..._P1M-m" }`. |
-| `filestamp`, `filestamp_format`, `file_filter` | Copernicus local file name, its date format, and the server-side filter (may contain `*`, e.g. for run dates).  The last two may be tables per time type. |
+| `dataset_id`, `dataset_version` | Copernicus Marine dataset.  May be a table per time type: `{ daily = "..._P1D-m", monthly = "..._P1M-m" }`, and, with `variables`, a table per dataset group (`globcolour`). |
+| `filestamp`, `filestamp_format`, `file_filter` | Copernicus local file name (with `{dtm}` and optionally `{data_var}`), its date format, and the server-side filter (may contain `*`, e.g. for run dates).  The last two may be tables per time type. |
 | `method`, `depth_bounds`, `coordinates_selection_method` | Copernicus: `"files"` (original files) or `"subset"` (one Zarr store per step, limited to `data_vars` and `depth_bounds`). |
 | `product`, `variables` | Model sources (`glorys`, `ecco2`, `scrippsgog`): the product path on the server, and per variable `[key in the remote name or URL, name in the file]`. |
+| `variables` | Copernicus sources with variables in several datasets (`globcolour`): per variable `[dataset group, name in the dataset]`. |
 | `velocity_vars`, `tracer_vars` | Model sources: what `open_dataset(dtm)` returns, and what `tracers=True` adds. |
 | `grid_definition`, `mesh_hgr`, `mesh_zgr`, `grid_reference_date`, `hfac_min`, `delr_file` | Model sources: the cached grid definition (cell metrics, `kmt`) in `datadir`, and what it is built from. |
 | `chunks`, `opendap_timeout`, `compute_retries` | OPeNDAP model sources: Dask chunks of the remote read, (connect, read) timeout in seconds, and retries of a dropped transfer. |

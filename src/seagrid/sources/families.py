@@ -20,11 +20,12 @@ from collections.abc import Mapping
 from typing import Any, ClassVar
 
 import pandas as pd
+import xarray as xr
 
 from seagrid import download, grids, timetypes
 from seagrid.download import http, obpg, opendap
 from seagrid.download.errors import DownloadError
-from seagrid.sources.base import DataSource
+from seagrid.sources.base import DataSource, rename_vars
 from seagrid.typing import DatetimeLike
 
 __all__ = [
@@ -149,6 +150,33 @@ class OBPGSource(DataSource, register=False):
     ) -> str:
         return obpg.url(self._filename(dtm, data_var, timetype, resolution))
 
+    def _cache_var(self, data_var: str | None) -> str | None:
+        """Return the name in the OB.DAAC file (``Kd_490`` for ``kd_490``)."""
+        if data_var is None:
+            return None
+        try:
+            return obpg.product(data_var)[1]
+        except ValueError:
+            return data_var
+
+    def _postprocess(
+        self,
+        ds: xr.Dataset,
+        *,
+        dtm: pd.Timestamp,
+        data_var: str | None,
+        timetype: str,
+        resolution: str | None,
+    ) -> xr.Dataset:
+        """Rename the file's variable to the seagrid name (``Kd_490`` -> ``kd_490``)."""
+        dv = data_var or self.default_data_var
+        name = self._cache_var(dv)
+        if dv and name and name != dv and name in ds and dv not in ds:
+            ds = rename_vars(ds, {name: dv})
+        return super()._postprocess(
+            ds, dtm=dtm, data_var=data_var, timetype=timetype, resolution=resolution
+        )
+
     def _fetch(
         self,
         dtm: pd.Timestamp,
@@ -216,6 +244,17 @@ class CopernicusSource(DataSource, register=False):
     separate dataset per time type::
 
         dataset_id = { daily = "..._P1D-m", monthly = "..._P1M-m" }
+
+    Products whose variables are spread over several datasets (GlobColour)
+    set ``one_var_per_file``, ``method = "subset"`` and ``variables``,
+    which maps each seagrid name to ``[dataset group, name in the dataset]``;
+    ``dataset_id`` (and ``dataset_version``) are then tables keyed by group,
+    each a dataset ID or a table keyed by time type::
+
+        variables = { chlor_a = ["plankton", "CHL"] }
+        dataset_id = { plankton = { daily = "..._P1D", monthly = "..._P1M" } }
+
+    ``filestamp`` may use ``{data_var}`` as well as ``{dtm}``.
     """
 
     def _per_timetype(self, key: str, timetype: str, default: Any = None) -> Any:
@@ -225,12 +264,64 @@ class CopernicusSource(DataSource, register=False):
             return value.get(timetype, default)
         return value
 
-    def _dataset(self, timetype: str) -> tuple[str, str | None]:
-        dataset_id = self._per_timetype("dataset_id", timetype)
+    def _variable(self, data_var: str | None) -> tuple[str, str] | None:
+        """Return ``(dataset group, name in the dataset)`` from ``variables``.
+
+        None if the source has no ``variables`` setting (one dataset).
+        """
+        table = self.settings.get("variables")
+        if not table:
+            return None
+        dv = data_var or self.default_data_var
+        if dv not in table or dv not in self.data_vars:
+            raise ValueError(
+                f"{self.name}{self._variant_label()} has no variable {dv!r}; "
+                f"variables: {', '.join(self.data_vars)}"
+            )
+        group, name = table[dv]
+        return str(group), str(name)
+
+    def _variant_label(self) -> str:
+        return f" (variant {self.variant!r})" if self.variant else ""
+
+    def _dataset(
+        self, timetype: str, data_var: str | None = None
+    ) -> tuple[str, str | None]:
+        """Return ``(dataset_id, dataset_version)`` for a time type (and variable)."""
+        var = self._variable(data_var)
+
+        def pick(key: str) -> Any:
+            value = self.settings.get(key)
+            if var is not None and isinstance(value, Mapping):
+                value = value.get(var[0])
+            if isinstance(value, Mapping):
+                value = value.get(timetype)
+            return value
+
+        dataset_id = pick("dataset_id")
         if not dataset_id:
-            raise ValueError(f"{self.name} has no dataset_id for {timetype!r} data")
-        version = self._per_timetype("dataset_version", timetype)
+            if var is None:
+                raise ValueError(f"{self.name} has no dataset_id for {timetype!r} data")
+            ids = self.settings.get("dataset_id") or {}
+            group = ids.get(var[0]) if isinstance(ids, Mapping) else None
+            have = ", ".join(group) if isinstance(group, Mapping) else "none"
+            raise ValueError(
+                f"{self.name}{self._variant_label()} has no {timetype!r} "
+                f"{data_var or self.default_data_var}; time types: {have}"
+            )
+        version = pick("dataset_version")
         return str(dataset_id), str(version) if version else None
+
+    def _cache_var(self, data_var: str | None) -> str | None:
+        """Return the name of *data_var* in the downloaded file."""
+        var = self._variable(data_var) if data_var else None
+        return var[1] if var else data_var
+
+    def _subset_vars(self, data_var: str | None) -> list[str] | None:
+        """Return the variables a subset request asks for."""
+        if self.settings.get("variables") and self.one_var_per_file:
+            return [str(self._cache_var(data_var or self.default_data_var))]
+        return list(self.data_vars) or None
 
     def _stamp_format(self, timetype: str = "daily") -> str:
         return str(self._per_timetype("filestamp_format", timetype, "%Y%m%d"))
@@ -253,7 +344,7 @@ class CopernicusSource(DataSource, register=False):
         resolution: str | None,
     ) -> str:
         return str(self.settings["filestamp"]).format(
-            dtm=dtm.strftime(self._stamp_format(timetype))
+            dtm=dtm.strftime(self._stamp_format(timetype)), data_var=data_var or ""
         )
 
     def _remote_url(
@@ -263,7 +354,7 @@ class CopernicusSource(DataSource, register=False):
         timetype: str,
         resolution: str | None,
     ) -> str:
-        dataset_id, _ = self._dataset(timetype)
+        dataset_id, _ = self._dataset(timetype, data_var)
         if self.settings.get("method", "files") == "subset":
             return f"copernicusmarine://{dataset_id}?time={dtm.isoformat()}"
         return f"copernicusmarine://{dataset_id}/{self._filter(dtm, timetype)}"
@@ -276,7 +367,7 @@ class CopernicusSource(DataSource, register=False):
         resolution: str | None,
         dest: pathlib.Path,
     ) -> pathlib.Path:
-        dataset_id, version = self._dataset(timetype)
+        dataset_id, version = self._dataset(timetype, data_var)
         user, pwd = self._credentials()
         progress = bool(self.settings.get("progress", False))
         if self.settings.get("method", "files") == "subset":
@@ -287,7 +378,7 @@ class CopernicusSource(DataSource, register=False):
             return download.copernicus.subset(
                 dataset_id,
                 dest,
-                variables=list(self.data_vars) or None,
+                variables=self._subset_vars(data_var),
                 start=dtm,
                 lat_bounds=lat_bounds,
                 lon_bounds=lon_bounds,
@@ -338,7 +429,7 @@ class CopernicusSource(DataSource, register=False):
         timetype: str,
         resolution: str | None,
     ) -> bool:
-        dataset_id, version = self._dataset(timetype)
+        dataset_id, version = self._dataset(timetype, data_var)
         user, pwd = self._credentials()
         return download.copernicus.exists(
             dataset_id,
